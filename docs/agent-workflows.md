@@ -15,9 +15,12 @@ one trusted user. This is a workflow boundary, not an access-control boundary.
 Keep `agent-rooms.sqlite3` and its SQLite journals together. Local clients coordinate access
 through a lock on the notebook directory. Avoid editing the files directly while a client is
 using them. When recovery is needed, allow space for a temporary private copy of the database
-and its journals. If a notebook is rejected, keep the original files together and check the
-directory, permissions and format before retrying. Never remove a journal to force a notebook
-to open.
+and its journals. Opening or reading an existing notebook checks the copy without applying
+recovery to the originals. An explicit write can replay a recognized transaction. If the
+journal is inconsistent or ambiguous, readiness fails and the notebook refuses writes.
+Preserve the entire directory and check its permissions and format before retrying. Restore
+from a trusted backup if necessary. These checks cannot reconstruct damaged storage or detect
+every form of media corruption. Never remove a journal to force a notebook to open.
 
 1. Open a question with two to six distinct lenses, optional shared context and named excerpts.
    An exact creation replay with the same idempotency key returns the same room.

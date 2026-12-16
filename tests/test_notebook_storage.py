@@ -170,3 +170,107 @@ def test_probe_fails_closed_if_recovery_copy_is_unavailable(tmp_path, monkeypatc
     monkeypatch.setattr(sqlite_files, "_copy_family_member", unavailable)
     assert not client.ready()
     assert snapshot(tmp_path) == before
+
+
+def leave_committed_wal(path: Path):
+    crash_writer(
+        path,
+        "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;"
+        "UPDATE rooms SET idempotency_key='acknowledged';",
+    )
+    wal = Path(f"{path}-wal")
+    assert wal.stat().st_size > 32
+    return wal
+
+
+def leave_rollback(path: Path):
+    crash_writer(
+        path,
+        "PRAGMA cache_size=2; BEGIN IMMEDIATE;UPDATE rooms SET payload=zeroblob(900000);",
+    )
+    journal = Path(f"{path}-journal")
+    assert journal.read_bytes()[:8] == bytes.fromhex("d9d505f920a163d7")
+    return journal
+
+
+@pytest.mark.parametrize("mode", ["wal", "delete"])
+def test_read_only_calls_leave_recoverable_originals_for_the_next_writer(tmp_path, mode):
+    client = LocalResearch(tmp_path)
+    job = client.research(QUESTION, idempotency_key="initial")["job_id"]
+    if mode == "wal":
+        leave_committed_wal(client.path)
+        key = "acknowledged"
+    else:
+        leave_rollback(client.path)
+        key = "initial"
+    before = snapshot(tmp_path)
+    assert client.ready()
+    assert client.brief(job)["job_id"] == job
+    assert LocalResearch(tmp_path).brief(job)["job_id"] == job
+    assert snapshot(tmp_path) == before
+    assert client.research(QUESTION, idempotency_key=key)["job_id"] == job
+
+
+@pytest.mark.parametrize(
+    ("kind", "offset"),
+    [
+        ("wal", 10),  # Page size
+        ("wal", 24),  # Header checksum
+        ("wal", 64),  # First frame payload
+        ("wal", -1),  # Last frame payload
+        ("journal", 24),  # Page size
+        ("journal", 8),  # Claimed record count
+        ("journal", 12),  # Checksum nonce
+    ],
+)
+def test_damaged_recovery_material_cannot_silently_revert_a_notebook(tmp_path, kind, offset):
+    client = LocalResearch(tmp_path)
+    job = client.research(QUESTION, idempotency_key="initial")["job_id"]
+    side = leave_committed_wal(client.path) if kind == "wal" else leave_rollback(client.path)
+    data = bytearray(side.read_bytes())
+    data[offset] ^= 1
+    side.write_bytes(data)
+    before = snapshot(tmp_path)
+    assert not client.ready()
+    for op in (
+        lambda: client.brief(job),
+        client.list,
+        lambda: client.cancel(job),
+        lambda: client.research(QUESTION),
+        lambda: LocalResearch(tmp_path),
+    ):
+        with pytest.raises((ValueError, sqlite3.DatabaseError)):
+            op()
+        assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("commit", [True, False])
+def test_wal_can_contain_complete_uncommitted_frames_after_the_last_commit(tmp_path, commit):
+    client = LocalResearch(tmp_path)
+    job = client.research(QUESTION, idempotency_key="initial")["job_id"]
+    prefix = "UPDATE rooms SET idempotency_key='acknowledged';" if commit else ""
+    crash_writer(
+        client.path,
+        "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;"
+        + prefix
+        + "PRAGMA cache_size=2; BEGIN IMMEDIATE; UPDATE rooms SET payload=zeroblob(900000);",
+    )
+    assert Path(f"{client.path}-wal").stat().st_size > 500000
+    key = "acknowledged" if commit else "initial"
+    assert client.research(QUESTION, idempotency_key=key)["job_id"] == job
+
+
+def test_corrupted_commit_marker_cannot_turn_a_commit_into_an_uncommitted_tail(tmp_path):
+    client = LocalResearch(tmp_path)
+    client.research(QUESTION, idempotency_key="initial")
+    wal = leave_committed_wal(client.path)
+    data = bytearray(wal.read_bytes())
+    stride = int.from_bytes(data[8:12], "big") + 24
+    assert any(data[-stride + 4 : -stride + 8])
+    data[-stride + 4 : -stride + 8] = bytes(4)
+    wal.write_bytes(data)
+    before = snapshot(tmp_path)
+    assert not client.ready()
+    with pytest.raises(ValueError):
+        client.research(QUESTION)
+    assert snapshot(tmp_path) == before
