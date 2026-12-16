@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from contextlib import asynccontextmanager
@@ -370,7 +371,9 @@ def test_local_tool_discovery_is_storage_free_and_accepts_cli_spelling(tmp_path)
         assert json.loads(schema.stdout) == json.loads(canonical.stdout)
     assert runner.invoke(app, [*options, "bogus"], input="{}").exit_code != 0
     missing = runner.invoke(app, ["local", "research"], input="{}")
-    assert missing.exit_code != 0 and "--directory" in missing.output
+    # Rich can style the two leading hyphens separately on CI terminals.
+    message = re.sub(r"\x1b\[[0-9;]*m", "", missing.output)
+    assert missing.exit_code != 0 and "--directory" in message
     assert not folder.exists()
 
     opened = runner.invoke(
