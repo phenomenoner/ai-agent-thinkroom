@@ -206,33 +206,40 @@ def revisit(job_id: str, idempotency_key: str | None = None, endpoint: str | Non
 
 @app.command()
 def local(
-    directory: Annotated[Path, typer.Option("--directory")],
+    directory: Annotated[Path | None, typer.Option("--directory")] = None,
     tool: Annotated[str | None, typer.Argument()] = None,
     schema: bool = False,
 ) -> None:
-    """List local tools, inspect --schema, or run TOOL with a JSON object on stdin."""
+    """List tools or inspect TOOL --schema without opening a notebook.
+
+    To run a tool, pass --directory DIR and JSON on stdin. Both submit-branch
+    and submit_branch refer to the MCP tool thinkroom_submit_branch.
+    """
     from mcp.server.fastmcp.exceptions import ToolError
 
     from .agent_tools import catalog
-    from .local import LocalResearch
+    from .local import NotebookOpenError, open_notebook
     from .mcp import invoke_tool
 
-    tools = catalog(LocalResearch(directory))
+    tools = catalog()
     if not tool:
         print(json.dumps({name: spec.description for name, spec in tools.items()}, indent=2))
         return
-    name = tool if tool.startswith("thinkroom_") else "thinkroom_" + tool
+    verb = tool.replace("-", "_")
+    name = verb if verb.startswith("thinkroom_") else "thinkroom_" + verb
     if name not in tools:
-        raise typer.BadParameter("UNKNOWN_TOOL")
+        raise typer.BadParameter("UNKNOWN_TOOL. Run thinkroom local to list available tools.")
     if schema:
         print(json.dumps(tools[name].inputs.model_json_schema(), indent=2))
         return
+    if directory is None:
+        raise typer.BadParameter("Provide --directory DIR to run a local tool.")
     payload = {} if name == "thinkroom_capabilities" else _read_json()
     if not isinstance(payload, dict):
         raise typer.BadParameter("INVALID_ARGUMENT: expected an object")
     try:
-        result = invoke_tool(tools, name, payload, local=True)
-    except ToolError as exc:
+        result = invoke_tool(catalog(open_notebook(directory)), name, payload, local=True)
+    except (NotebookOpenError, ToolError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from None
     print(json.dumps(result, ensure_ascii=False))
@@ -249,9 +256,14 @@ def mcp(
     ] = None,
 ) -> None:
     """Run the stdio server. By default it connects to the configured research service."""
+    from .local import NotebookOpenError
     from .mcp import run_stdio
 
-    run_stdio(local)
+    try:
+        run_stdio(local)
+    except NotebookOpenError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from None
 
 
 @skills_app.command("install")

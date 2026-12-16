@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, StrictInt, StringConstraints
@@ -86,12 +87,14 @@ class ListJobs(StrictModel):
 class AgentTool:
     description: str
     inputs: type[StrictModel]
-    operation: Callable[..., Row]
+    operation: Callable[..., Row] | None
     read_only: bool = False
     destructive: bool = False
     creates: bool = False
 
     def invoke(self, arguments: dict[str, Any], *, local: bool) -> Row:
+        if self.operation is None:
+            raise RuntimeError("tool metadata cannot execute a request")
         parsed = self.inputs.model_validate(arguments)
         if local:
             return self.operation(**dict(parsed))
@@ -99,15 +102,19 @@ class AgentTool:
         return self.operation(**parsed.model_dump(mode="json", exclude_unset=True))
 
 
-def catalog(client: ThinkroomClient | LocalResearch) -> dict[str, AgentTool]:
-    local = isinstance(client, LocalResearch)
+def catalog(client: ThinkroomClient | LocalResearch | None = None) -> dict[str, AgentTool]:
+    """Omit the client for storage-free discovery of local tool metadata."""
+    local = not isinstance(client, ThinkroomClient)
+    capabilities: Callable[[], Row] | None = None
+    if isinstance(client, ThinkroomClient):
+        capabilities = client.capabilities
+    elif client is not None:
+        capabilities = partial(local_capabilities, client)
     tools = {
         "thinkroom_capabilities": AgentTool(
             "Check mode, readiness and limits before research. Scripted results are demonstrations.",
             StrictModel,
-            client.capabilities
-            if isinstance(client, ThinkroomClient)
-            else lambda: local_capabilities(client),
+            capabilities,
             read_only=True,
         ),
         "thinkroom_research": AgentTool(
@@ -117,7 +124,7 @@ def catalog(client: ThinkroomClient | LocalResearch) -> dict[str, AgentTool]:
                 else "Submit a provider research job. Reuse one stable idempotency key for the same request. Read the returned job_id with thinkroom_brief."
             ),
             OpenRoom if local else Start,
-            client.research,
+            client.research if client is not None else None,
             creates=True,
         ),
         "thinkroom_brief": AgentTool(
@@ -127,51 +134,51 @@ def catalog(client: ThinkroomClient | LocalResearch) -> dict[str, AgentTool]:
                 else "Read compact status or decision, including omissions, dissent and evidence counts. Wait up to 20 seconds for completion without cancelling."
             ),
             Job if local else Wait,
-            client.brief,
+            client.brief if client is not None else None,
             read_only=True,
         ),
         "thinkroom_inspect": AgentTool(
             "Read one page. assignment requires branch_id and omits sibling work. For source text use sources with source_id. Follow next_offset. Match evidence by (branch_id, evidence_id). A quote match does not verify a claim.",
             Page,
-            client.inspect,
+            client.inspect if client is not None else None,
             read_only=True,
         ),
         "thinkroom_revisit": AgentTool(
             "Start a new assessment of a finished decision with additional excerpts under new source IDs. Preserves the original. Compare changes after completion.",
             Reassess,
-            client.revisit,
+            client.revisit if client is not None else None,
             creates=True,
         ),
         "thinkroom_list_research": AgentTool(
             "List recent jobs, newest first. Resume with job_id or page with next_cursor.",
             ListJobs,
-            client.list,
+            client.list if client is not None else None,
             read_only=True,
         ),
         "thinkroom_cancel_research": AgentTool(
             "Stop further work on one job. A terminal result is unchanged.",
             Job,
-            client.cancel,
+            client.cancel if client is not None else None,
             destructive=True,
         ),
     }
-    if isinstance(client, LocalResearch):
+    if not isinstance(client, ThinkroomClient):
         tools.update(
             {
                 "thinkroom_submit_branch": AgentTool(
                     "Commit one assigned analysis or an explicit error. With source_id, evidence must be an exact excerpt. Results stay sealed until every branch reports.",
                     Submit,
-                    client.branch,
+                    client.branch if client is not None else None,
                 ),
                 "thinkroom_critique": AgentTool(
                     "After all branches report, compare their claims, name dissent and missing tests, and assess each successful branch exactly once.",
                     Challenge,
-                    client.critique,
+                    client.critique if client is not None else None,
                 ),
                 "thinkroom_decide": AgentTool(
                     "After critique, record a decision and its actual branch/evidence pairs. Preserve uncertainty. Choose NEED_MORE_EVIDENCE when appropriate.",
                     Resolve,
-                    client.decide,
+                    client.decide if client is not None else None,
                 ),
             }
         )

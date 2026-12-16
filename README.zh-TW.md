@@ -28,6 +28,8 @@ uv run thinkroom verify agent
 
 先呼叫 `thinkroom_capabilities` 確認模式，再用 `thinkroom_research` 開題。保留研究編號，之後用 `thinkroom_brief` 接續。回應中的 `next_read` 會指出下一步可讀取的資料。查證時要同時指定分支與證據編號。引文符合原文，只能證明這段話確實出現在提供的資料裡。
 
+沒有接 MCP 的 Agent 也可以用命令列。先跑 `thinkroom local` 列出工具，再用 `thinkroom local submit-branch --schema` 查看欄位。這兩步不會開啟或建立資料庫。實際執行時再指定 `--directory`，從標準輸入傳入 JSON。命令列的 `submit-branch` 和 `submit_branch` 都可以用。
+
 [Agent 操作範例](docs/agent-workflows.md) · [安裝與整合](docs/INSTALLATION.md)
 
 ### 在 Codex 裡怎麼用

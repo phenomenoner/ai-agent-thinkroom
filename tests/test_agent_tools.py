@@ -354,3 +354,51 @@ def test_capabilities_rechecks_live_directory_and_database(tmp_path):
     client.path.rename(tmp_path / "original.sqlite3")
     assert check.invoke({}, local=True)["ready"] is False
     assert not client.path.exists()
+
+
+def test_local_tool_discovery_is_storage_free_and_accepts_cli_spelling(tmp_path):
+    runner = CliRunner()
+    folder = tmp_path / "new"
+    listing = runner.invoke(app, ["local"])
+    assert listing.exit_code == 0 and "thinkroom_submit_branch" in json.loads(listing.stdout)
+    canonical = runner.invoke(app, ["local", "thinkroom_submit_branch", "--schema"])
+    assert canonical.exit_code == 0
+    options = ["local", "--directory", str(folder)]
+    for verb in ("submit-branch", "submit_branch", "thinkroom-submit-branch"):
+        schema = runner.invoke(app, [*options, verb, "--schema"])
+        assert schema.exit_code == 0
+        assert json.loads(schema.stdout) == json.loads(canonical.stdout)
+    assert runner.invoke(app, [*options, "bogus"], input="{}").exit_code != 0
+    missing = runner.invoke(app, ["local", "research"], input="{}")
+    assert missing.exit_code != 0 and "--directory" in missing.output
+    assert not folder.exists()
+
+    opened = runner.invoke(
+        app,
+        [*options, "research"],
+        input=json.dumps(dict(question=QUESTION, lenses=LENSES, sources=[SOURCE])),
+    )
+    job = json.loads(opened.stdout)["job_id"]
+    data = json.dumps(dict(job_id=job, branch_id="b1", report=report().model_dump()))
+    one = runner.invoke(app, [*options, "submit-branch"], input=data)
+    replay = runner.invoke(app, [*options, "submit_branch"], input=data)
+    assert one.exit_code == replay.exit_code == 0
+    assert json.loads(one.stdout) == json.loads(replay.stdout)
+    assert json.loads(one.stdout)["pending"] == ["b2"]
+
+
+@pytest.mark.parametrize("command", ["local", "mcp"])
+def test_startup_explains_unavailable_notebook_without_printing_private_input(tmp_path, command):
+    shared = tmp_path / "PRIVATE_FOLDER"
+    shared.mkdir()
+    shared.chmod(0o755)
+    args = (
+        ["mcp", "--local", str(shared)]
+        if command == "mcp"
+        else ["local", "--directory", str(shared), "research"]
+    )
+    res = CliRunner().invoke(app, args, input=json.dumps({"question": "PRIVATE_QUESTION"}))
+    assert res.exit_code == 1
+    assert "LOCAL_STORAGE_UNAVAILABLE" in res.output and "0700" in res.output
+    assert "PRIVATE_" not in res.output and "Traceback" not in res.output
+    assert not list(shared.iterdir())

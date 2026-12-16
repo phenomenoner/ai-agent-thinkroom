@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from . import __version__
 from .agent_tools import AgentTool, catalog
-from .local import LocalResearch
+from .local import open_notebook
 from .rooms import RoomError
 from .sdk import ThinkroomClient, ThinkroomError
 
@@ -153,7 +153,7 @@ async def _serve(directory: Path | None) -> None:
     from mcp.types import Tool, ToolAnnotations
 
     local = directory is not None
-    tools = catalog(LocalResearch(directory) if directory is not None else ThinkroomClient())
+    tools = catalog(open_notebook(directory) if directory is not None else ThinkroomClient())
     instructions = (
         "Caller-operated private research. Submit analyses from authorized contexts, then critique "
         "and decide. Independent authorship is not guaranteed. "

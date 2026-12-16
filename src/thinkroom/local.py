@@ -39,6 +39,20 @@ _SCHEMA = """CREATE TABLE rooms (
 )"""
 
 
+class NotebookOpenError(RuntimeError):
+    """A content-free startup error for stdio clients."""
+
+
+def open_notebook(directory: Path) -> LocalResearch:
+    try:
+        return LocalResearch(directory)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error):
+        raise NotebookOpenError(
+            "LOCAL_STORAGE_UNAVAILABLE. Use a private Linux directory (0700) owned by "
+            "the current user. Check the existing notebook format and file permissions."
+        ) from None
+
+
 class LocalResearch:
     """Caller-operated research. Does not consult service settings or run providers."""
 

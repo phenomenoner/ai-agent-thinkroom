@@ -108,7 +108,10 @@ For an executable two-round example, run `thinkroom verify agent`. Its
 [source](../src/thinkroom/verify_agent.py) uses an ordinary MCP client and temporary synthetic data.
 To use JSON stdin instead, run `thinkroom local --directory "$HOME/.thinkroom-local" research`
 and provide the first JSON object. Replace `research` with `submit_branch`, `critique`, `decide`,
-`inspect`, `brief` or `revisit` for subsequent calls. Append `--schema` to a verb for its input.
+`inspect`, `brief` or `revisit` for subsequent calls. Use `thinkroom local` for the catalog
+and `thinkroom local submit-branch --schema` for an input shape. These discovery commands
+do not require a directory or open a notebook. The local CLI accepts either hyphens or
+underscores between words. Use the exact advertised underscore names for MCP calls.
 
 ## Reading a result safely
 
