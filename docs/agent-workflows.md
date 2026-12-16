@@ -12,6 +12,13 @@ HTTP listener or background worker. Use an operator-owned private directory on a
 filesystem. Each room persists there until the owner removes its data. The directory belongs to
 one trusted user. This is a workflow boundary, not an access-control boundary.
 
+Keep `agent-rooms.sqlite3` and its SQLite journals together. Local clients coordinate access
+through a lock on the notebook directory. Avoid editing the files directly while a client is
+using them. When recovery is needed, allow space for a temporary private copy of the database
+and its journals. If a notebook is rejected, keep the original files together and check the
+directory, permissions and format before retrying. Never remove a journal to force a notebook
+to open.
+
 1. Open a question with two to six distinct lenses, optional shared context and named excerpts.
    An exact creation replay with the same idempotency key returns the same room.
 2. Read one assignment at a time. Each assignment contains one lens and the same common input.

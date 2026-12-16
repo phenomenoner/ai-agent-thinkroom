@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import time
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -29,6 +30,7 @@ from .service import (
     _reserve_database_path,
     canonical_database_path,
 )
+from .sqlite_files import family_signatures, recovery_copy
 
 _MAX_ROOM_BYTES = 10_000_000
 _APPLICATION_ID = 0x54485231  # THR1
@@ -53,6 +55,54 @@ def open_notebook(directory: Path) -> LocalResearch:
         ) from None
 
 
+@contextmanager
+def _notebook_lock(directory: Path) -> Iterator[None]:
+    """Serialize admission through close across all local callers, even on first use."""
+    import fcntl
+
+    # A directory lock covers missing files and recovery sidecars, without adding
+    # anything to a directory before we know that it contains our notebook.
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for _ in range(100):
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                time.sleep(0.05)
+        else:
+            raise sqlite3.OperationalError("notebook is busy")
+        if not os.path.samestat(os.fstat(fd), directory.lstat()):
+            raise ValueError("notebook directory changed")
+        yield
+    finally:
+        os.close(fd)
+
+
+def _check_journal(snapshot: Path, sidecars: set[str]) -> None:
+    # SQLite may silently discard an unfamiliar file at a reserved journal
+    # name. Check the copied headers first, then let SQLite validate and
+    # recover the transaction. See https://sqlite.org/fileformat.html
+    if "-wal" in sidecars:
+        with snapshot.open("rb") as main:
+            main.seek(18)
+            wal_mode = main.read(2) == b"\x02\x02"
+        with Path(f"{snapshot}-wal").open("rb") as wal:
+            header = wal.read(4)
+        if not wal_mode or header not in (
+            b"",
+            bytes.fromhex("377f0682"),
+            bytes.fromhex("377f0683"),
+        ):
+            raise ValueError("unrecognized notebook WAL")
+    elif "-journal" in sidecars:
+        with Path(f"{snapshot}-journal").open("rb") as journal:
+            header = journal.read(8)
+        # A rollback journal may be empty or not yet marked hot.
+        if header not in (b"", bytes(8), bytes.fromhex("d9d505f920a163d7")):
+            raise ValueError("unrecognized notebook rollback journal")
+
+
 class LocalResearch:
     """Caller-operated research. Does not consult service settings or run providers."""
 
@@ -61,8 +111,7 @@ class LocalResearch:
         self.path = Path(canonical_database_path(str(directory / "agent-rooms.sqlite3")))
         if not self.path.parent.exists():
             self.path.parent.mkdir(mode=0o700, exist_ok=True)
-        self._check_directory()
-        self.identity = _reserve_database_path(self.path)
+        self.identity: tuple[int, int]
         with self._connection(write=True, initialize=True):
             pass
 
@@ -71,7 +120,7 @@ class LocalResearch:
         try:
             with self._connection():
                 return True
-        except (OSError, ValueError, sqlite3.Error):
+        except (OSError, ValueError, RuntimeError, sqlite3.Error):
             return False
 
     def _check_directory(self) -> None:
@@ -100,30 +149,73 @@ class LocalResearch:
         if len(schema) != 1 or schema[0][0] != _SCHEMA:
             raise ValueError("not a compatible Thinkroom local notebook")
 
+    def _admit(self, initialize: bool) -> bool:
+        """Check a stable generation before SQLite can recover or checkpoint it."""
+        self._check_directory()
+        _assert_database_sidecar_custody(self.path)
+        if not initialize:
+            self._check_custody()
+        before = family_signatures(self.path)
+        sidecars = before.keys() - {""}
+        if "" not in before or before[""][2] == 0:
+            if not initialize or sidecars:
+                raise ValueError("not a compatible Thinkroom local notebook")
+            self.identity = _reserve_database_path(self.path)
+            self._check_custody()
+            return True
+
+        if initialize:
+            self.identity = before[""][:2]
+        self._check_custody()
+        if sidecars:
+            if ("-shm" in sidecars and "-wal" not in sidecars) or (
+                "-journal" in sidecars and "-wal" in sidecars
+            ):
+                raise ValueError("ambiguous notebook journal files")
+            # A WAL can override a perfectly valid main header. Recover only a
+            # private copy. SQLite rebuilds the transient shared-memory index.
+            with recovery_copy(self.path, before, directory=self.path.parent) as snapshot:
+                _check_journal(snapshot, sidecars)
+                self._probe(snapshot.as_uri() + "?mode=rw")
+        else:
+            # The directory lock excludes notebook writers for this entire
+            # observation. Avoid both SQLite side effects and a whole-file copy.
+            self._probe(self.path.as_uri() + "?mode=ro&immutable=1")
+        self._check_custody()
+        if family_signatures(self.path) != before:
+            raise ValueError("notebook changed during admission")
+        return False
+
+    def _probe(self, uri: str) -> None:
+        with closing(sqlite3.connect(uri, uri=True)) as probe:
+            probe.execute("PRAGMA trusted_schema = OFF")
+            self._check_schema(probe)
+
     @contextmanager
     def _connection(
         self, *, write: bool = False, initialize: bool = False
     ) -> Iterator[sqlite3.Connection]:
-        self._check_custody()
-        # Never recreate a vanished file. Only a zero-byte reservation can be
-        # initialized, and only under the same writer lock as the schema check.
-        uri = self.path.as_uri() + "?mode=rw"
-        with closing(sqlite3.connect(uri, uri=True)) as db, db:
-            db.row_factory = sqlite3.Row
-            db.execute("PRAGMA trusted_schema = OFF")
-            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-            self._check_custody()
-            if (
-                initialize
-                and not self.path.stat().st_size
-                and db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is None
-            ):
-                db.execute(_SCHEMA)
-                db.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
-                db.execute("PRAGMA user_version = 1")
-            self._check_schema(db)
-            yield db
-            self._check_custody()
+        self._check_directory()
+        with _notebook_lock(self.path.parent):
+            create = self._admit(initialize)
+            # Still check the actual file and schema under the SQLite lock.
+            uri = self.path.as_uri() + "?mode=rw"
+            with closing(sqlite3.connect(uri, uri=True)) as db, db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA trusted_schema = OFF")
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                self._check_custody()
+                if (
+                    create
+                    and not self.path.stat().st_size
+                    and db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is None
+                ):
+                    db.execute(_SCHEMA)
+                    db.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
+                    db.execute("PRAGMA user_version = 1")
+                self._check_schema(db)
+                yield db
+                self._check_custody()
 
     @staticmethod
     def _read(db: sqlite3.Connection, job_id: str) -> Room:

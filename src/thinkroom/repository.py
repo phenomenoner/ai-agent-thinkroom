@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import sqlite3
 import stat
-import tempfile
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -13,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .schemas import JobState, ResearchRequest
+from .sqlite_files import family_signatures, recovery_copy
 
 
 def now() -> str:
@@ -96,7 +94,6 @@ _MANAGED_TABLES = (
     "idempotency_keys",
 )
 _MANAGED_INDEXES = ("idx_jobs_created", "idx_jobs_queue")
-_SQLITE_FAMILY_SUFFIXES = ("", "-journal", "-wal", "-shm")
 
 
 class SQLiteRepository:
@@ -106,56 +103,16 @@ class SQLiteRepository:
         self.db: sqlite3.Connection | None = None
         self.lock = threading.RLock()
 
-    @staticmethod
-    def _family_signatures(path: Path) -> dict[str, tuple[int, int, int, int]]:
-        signatures: dict[str, tuple[int, int, int, int]] = {}
-        for suffix in _SQLITE_FAMILY_SUFFIXES:
-            member = Path(f"{path}{suffix}")
-            try:
-                value = member.lstat()
-            except FileNotFoundError:
-                continue
-            if not stat.S_ISREG(value.st_mode):
-                if suffix == "":
-                    raise ValueError("database identity changed")
-                raise ValueError("database sidecar failed custody validation")
-            signatures[suffix] = (value.st_dev, value.st_ino, value.st_size, value.st_mtime_ns)
-        return signatures
-
-    @staticmethod
-    def _copy_family_member(source: Path, destination: Path) -> None:
-        if not getattr(os, "O_NOFOLLOW", 0):
-            raise RuntimeError("DATABASE_SCHEMA_MISMATCH")
-        fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
-        try:
-            opened = os.fstat(fd)
-            named = source.lstat()
-            if (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
-                raise RuntimeError("DATABASE_SCHEMA_MISMATCH")
-            with os.fdopen(fd, "rb", closefd=False) as reader, destination.open("xb") as writer:
-                shutil.copyfileobj(reader, writer, length=1024 * 1024)
-            after = os.fstat(fd)
-            if opened.st_size != after.st_size or opened.st_mtime_ns != after.st_mtime_ns:
-                raise RuntimeError("DATABASE_SCHEMA_MISMATCH")
-        finally:
-            os.close(fd)
-
     def _preflight_existing_schema(self) -> None:
         source = Path(self.path)
-        before = self._family_signatures(source)
+        before = family_signatures(source)
         if "" not in before:
             if before:
                 raise RuntimeError("DATABASE_SCHEMA_MISMATCH")
             return
         if before[""][2] == 0 and len(before) == 1:
             return
-        with tempfile.TemporaryDirectory(prefix="thinkroom-schema-preflight-") as directory:
-            copy_path = Path(directory) / source.name
-            for suffix in before:
-                self._copy_family_member(Path(f"{source}{suffix}"), Path(f"{copy_path}{suffix}"))
-            copied_shm = Path(f"{copy_path}-shm")
-            if copied_shm.exists():
-                copied_shm.unlink()
+        with recovery_copy(source, before) as copy_path:
             try:
                 copy = sqlite3.connect(copy_path, check_same_thread=False, timeout=30)
                 try:
@@ -170,7 +127,7 @@ class SQLiteRepository:
             except (OSError, sqlite3.Error) as exc:
                 raise RuntimeError("DATABASE_SCHEMA_MISMATCH") from exc
             finally:
-                if self._family_signatures(source) != before:
+                if family_signatures(source) != before:
                     raise RuntimeError("DATABASE_SCHEMA_MISMATCH")
 
     def open(self, *, prepare_schema: bool = True) -> None:
