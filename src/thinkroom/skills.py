@@ -14,6 +14,17 @@ from typing import Any
 BUNDLE = Path(__file__).parent / "bundled_skills"
 RECEIPT_REL = Path(".thinkroom/skills-receipt-v1.json")
 _KNOWN_PREVIOUS_RECEIPTS = {
+    "e09907102ad5a2275d03af3364b9b49eff304f1645378ad0ec5d992ccc548b4a": {
+        "bundle_version": "0.2.6",
+        "files": {
+            "thinkroom-install/SKILL.md": "e2c1575a1f54c17435ee88f9e8e623569609639d9324b0266915f8c9ed3ee59e",
+            "thinkroom-install/agents/openai.yaml": "f8e4e48ed350ffe45715b61599e066352fd39c8d3ab04f671db80210aba400b2",
+            "thinkroom-operate/SKILL.md": "045ef7c1158234d345fbe8b1a6fe039c55c0a82c16e84b01280aa52ec247c091",
+            "thinkroom-operate/agents/openai.yaml": "0ac5a5acb8f37605692721f87b1688de5494601c0dd0a1b9346cc8a480ca7823",
+            "thinkroom-trigger/SKILL.md": "ecf9c1bd205d6e2b494251bc7000467819b7975a454c6a769a31ea2c5a3cb11f",
+            "thinkroom-trigger/agents/openai.yaml": "e2e2f1db29df78feb7941c729d26bb53dfd3c1fdf5c24d02c34b65c4ee8e8c3e",
+        },
+    },
     "8544d4efad9b1d605b8cd3e9706ba94963286a12d617809f79fdd50ae92cc9a5": {
         "bundle_version": "0.2.0",
         "files": {

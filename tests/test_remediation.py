@@ -3501,6 +3501,10 @@ async def test_official_mcp_client_interoperability():
         "thinkroom_get_research",
         "thinkroom_list_research",
         "thinkroom_cancel_research",
+        "thinkroom_capabilities",
+        "thinkroom_brief",
+        "thinkroom_inspect",
+        "thinkroom_revisit",
     }
     research = next(tool for tool in tools.tools if tool.name == "thinkroom_research")
     properties = research.inputSchema["properties"]
@@ -5407,6 +5411,17 @@ _PREPROFILE_CRLF_FILES = {
     "thinkroom-trigger/SKILL.md": "2630f95045e2aab2831d7c7982b4072544016714db4b10727e21f380593b5728",
 }
 _PROFILED_RECEIPTS = {
+    "0.2.6": {
+        "manifest_sha256": "e09907102ad5a2275d03af3364b9b49eff304f1645378ad0ec5d992ccc548b4a",
+        "files": {
+            "thinkroom-install/SKILL.md": "e2c1575a1f54c17435ee88f9e8e623569609639d9324b0266915f8c9ed3ee59e",
+            "thinkroom-install/agents/openai.yaml": "f8e4e48ed350ffe45715b61599e066352fd39c8d3ab04f671db80210aba400b2",
+            "thinkroom-operate/SKILL.md": "045ef7c1158234d345fbe8b1a6fe039c55c0a82c16e84b01280aa52ec247c091",
+            "thinkroom-operate/agents/openai.yaml": "0ac5a5acb8f37605692721f87b1688de5494601c0dd0a1b9346cc8a480ca7823",
+            "thinkroom-trigger/SKILL.md": "ecf9c1bd205d6e2b494251bc7000467819b7975a454c6a769a31ea2c5a3cb11f",
+            "thinkroom-trigger/agents/openai.yaml": "e2e2f1db29df78feb7941c729d26bb53dfd3c1fdf5c24d02c34b65c4ee8e8c3e",
+        },
+    },
     "0.2.1": {
         "manifest_sha256": "5f999b5e4bcb26073bfc0a97eafa8422fadbaa122b9dd6583fa0886b32df6568",
         "files": {
@@ -5516,6 +5531,11 @@ def _seed_profiled_skills(target: Path, version: str) -> None:
     payloads = {
         entry["path"]: (bundle / entry["path"]).read_bytes() for entry in manifest["entries"]
     }
+    # Generate pre-0.2.6 historical cases from their frozen predecessor, never the current prose.
+    for name in ("thinkroom-install", "thinkroom-operate", "thinkroom-trigger"):
+        payloads[name + "/SKILL.md"] = (
+            Path(__file__).parent / "fixtures" / f"{name}-v026.txt"
+        ).read_bytes()
     legacy_metadata = {
         "thinkroom-install/SKILL.md": (
             "version: 0.2.0\nauthor: CK, Martin (Hermes Agent)\nlicense: MIT\n"
@@ -5552,6 +5572,8 @@ def _seed_profiled_skills(target: Path, version: str) -> None:
             relative: metadata.replace('version: "0.2.6"', 'version: "0.2.5"')
             for relative, metadata in current_metadata.items()
         }
+    if version == "0.2.6":
+        legacy_metadata = current_metadata
     for relative in legacy_metadata:
         text = payloads[relative].decode()
         text = text.replace(current_metadata[relative], legacy_metadata[relative])
@@ -5565,7 +5587,7 @@ def _seed_profiled_skills(target: Path, version: str) -> None:
         "from starting. Preserve the `partial` artifact and branch failures, but do not present it as a\n"
         "completed synthesis or as evidence that every requested perspective ran.\n\n"
     )
-    if version != "0.2.5":
+    if version not in {"0.2.5", "0.2.6"}:
         payloads["thinkroom-operate/SKILL.md"] = payloads["thinkroom-operate/SKILL.md"].replace(
             operate_addition.encode(), b""
         )
@@ -5623,7 +5645,7 @@ def test_skills_known_crlf_preprofile_receipt_migrates_to_lf_bundle(tmp_path):
     assert {item["classification"] for item in skill_status(target)} == {"EXACT"}
 
 
-@pytest.mark.parametrize("version", ["0.2.1", "0.2.2", "0.2.3", "0.2.4", "0.2.5"])
+@pytest.mark.parametrize("version", ["0.2.1", "0.2.2", "0.2.3", "0.2.4", "0.2.5", "0.2.6"])
 def test_skills_known_profiled_receipt_migrates_directly(version, tmp_path):
     target = tmp_path / "skills"
     _seed_profiled_skills(target, version)
@@ -5639,11 +5661,11 @@ def test_skills_known_profiled_receipt_migrates_directly(version, tmp_path):
     assert install(target) == planned
     assert {item["classification"] for item in skill_status(target)} == {"EXACT"}
     receipt = json.loads((target / ".thinkroom/skills-receipt-v1.json").read_text())
-    assert receipt["bundle_version"] == "0.2.6"
+    assert receipt["bundle_version"] == "0.3.0"
     assert len(receipt["files"]) == 6
 
 
-@pytest.mark.parametrize("version", ["0.2.2", "0.2.3", "0.2.5"])
+@pytest.mark.parametrize("version", ["0.2.2", "0.2.3", "0.2.5", "0.2.6"])
 @pytest.mark.parametrize("operation", ["install", "status", "uninstall"])
 def test_skills_known_profiled_receipt_tamper_blocks_without_mutation(version, operation, tmp_path):
     from thinkroom import skills as skill_module

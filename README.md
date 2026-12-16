@@ -2,9 +2,33 @@
 
 **English** · [繁體中文](README.zh-TW.md)
 
-> **Don’t just generate another answer. Create another line of inquiry.**
+> **What evidence would change this decision?**
 
-Thinkroom is an on-demand AI think tank for questions that deserve more than one model pass. It turns one consequential question into independent lines of inquiry, tests them against evidence, and brings them back as one traceable recommendation—without hiding trade-offs, uncertainty, or dissent.
+Thinkroom gives Codex and other agents a place to investigate a decision, challenge it and return when the evidence changes. A job ID survives the conversation. The next agent can recover the decision, dissent, missing checks and exact source passages without replaying the entire conversation.
+
+## Start with your agent
+
+The 0.3 source candidate supports two ways to work. Pick one for the current question.
+
+| Who does the analysis? | MCP command | What persists |
+| --- | --- | --- |
+| The calling agent supplies findings and a critique | `thinkroom mcp --local /absolute/private/directory` | A private local notebook managed by its owner |
+| A configured service runs the research pipeline | `thinkroom mcp` | Provider jobs in the existing service, subject to retention |
+
+On Linux or WSL, use Python 3.12+ and `uv`. This local check needs no model credentials or HTTP service.
+
+```bash
+uv sync --locked --all-extras --dev
+uv run thinkroom verify agent
+```
+
+The check uses a temporary notebook. A synthetic pilot gives too little information to expand access. The agent reconnects, records a peak-load result, and revisits the decision. The original remains available. The check exercises MCP, persistence and citations. It does not measure model quality.
+
+For a durable notebook, give your MCP host the absolute path to the installed `thinkroom` executable and the arguments `mcp --local /absolute/private/directory`. Store the notebook on the native Linux filesystem. A single agent considering several lenses must describe that limitation. The notebook withholds reports until every branch has responded, but it cannot establish that different agents wrote them.
+
+Start with `thinkroom_capabilities`, then `thinkroom_research`. Keep the job ID. Read `thinkroom_brief` to resume and follow `next_read` for one small, read-only request. Match evidence by both branch ID and evidence ID. An exact quote can still support a false claim.
+
+[Agent workflow and examples](docs/agent-workflows.md) · [Installation](docs/INSTALLATION.md)
 
 ## The problem with one good answer
 
@@ -105,13 +129,13 @@ Evidence, provenance, verification status, preserved dissent, and job state rema
 | CLI | Research, inspect, list, cancel, serve, and run MCP. |
 | Python SDK | Remote `ThinkroomClient` and embedded `Thinkroom` usage. |
 | REST API | Stable job-oriented integration with idempotency support. |
-| MCP | `thinkroom_research`, `thinkroom_get_research`, `thinkroom_list_research`, and `thinkroom_cancel_research`. |
+| MCP | Local assignments and critique, service jobs, compact briefs, paginated inspection and linked reassessment. |
 | Agent Skills | Installation, trigger policy, and operations guidance for compatible agents. |
 | Backends | Deterministic `scripted`, OpenAI-compatible, and Prime Agent adapters behind typed ports. |
 
 Thinkroom is local-first and single-node by design. It can join an existing agent stack without owning the agent, the model provider, or the final decision.
 
-## Quick start from source
+## Start the provider service from source
 
 Requirements: Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).
 
@@ -160,7 +184,7 @@ Codex resolves to `$HOME/.agents/skills`; Hermes resolves to `$HERMES_HOME/skill
 `~/.hermes/skills`. Use `--target <absolute-skill-root>` for another Agent Skills-compatible host.
 The installer is idempotent and refuses to overwrite unmanaged or diverged files.
 
-## Connect through MCP
+## Connect the service through MCP
 
 Start the service, then register the same stdio MCP server in the selected host.
 
@@ -183,7 +207,7 @@ hermes --profile default mcp add thinkroom \
 hermes --profile default mcp test thinkroom
 ```
 
-Accept the interactive prompt to enable all four discovered Thinkroom tools, then start a fresh Hermes session.
+Select the discovered tools appropriate for this profile, then start a fresh Hermes session.
 For a named profile, export `HERMES_HOME="$HOME/.hermes/profiles/<profile-name>"` for every
 Thinkroom Skills command and replace `default` above with that exact Hermes profile name.
 On Windows, the production Codex App profile runs the agent and Thinkroom inside WSL2. Windows App
@@ -265,14 +289,16 @@ Long-running submissions return a job handle. REST callers send `Idempotency-Key
 
 Reusing the same key with a different request fails with `IDEMPOTENCY_CONFLICT`.
 
-## Release-authorized production install
+## Installing a published release
+
+The source version shown below is an unreleased candidate. Use matching assets from an actual release for a production install.
 
 For the release-authorized production path, download the wheel, `requirements-production.txt`, `uv.lock`, and `verify_locked_runtime.py` from the **same GitHub Release**. Install the exact locked dependency closure before installing the wheel without dependency resolution:
 
 ```bash
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
-uv pip install --python .venv/bin/python --no-deps thinkroom-0.2.8-py3-none-any.whl
+uv pip install --python .venv/bin/python --no-deps thinkroom-0.3.0-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest runtime-lock-manifest.json
 ```
 
@@ -280,15 +306,13 @@ An ordinary dependency-resolving wheel install is convenient for evaluation, but
 
 ## Operations and security boundary
 
-Thinkroom v0.2 is intentionally a single-node service:
+The provider service runs as one SQLite-backed instance on a literal loopback address. Its
+database parent must already exist on a Linux/POSIX filesystem, be owned by the effective
+service user or root, and deny group and world writes. There is no authentication, RBAC or
+tenant isolation. Wider access requires a separately secured, authenticated reverse proxy.
 
-- production defaults bind to literal loopback;
-- SQLite supports one service instance only;
-- the database parent must already exist on a Linux/POSIX filesystem, be owned by the effective service user (or root), and not be group/world-writable;
-- v0.2 has no authentication, RBAC, or multi-tenancy;
-- wider access requires a separately secured, authenticated reverse proxy.
-
-Docker is optional operator-owned reference material, not part of the v0.2 native release claim. If you use it, publish only on host loopback—for example `-p 127.0.0.1:8787:8787`—and complete the hardening checklist in [Operations](docs/OPERATIONS.md).
+Docker is an optional operator-owned reference. Publish only on host loopback and follow
+[Operations](docs/OPERATIONS.md). The native release checks cover the Python package.
 
 ## Verification
 
@@ -296,6 +320,7 @@ After installing the wheel:
 
 ```bash
 thinkroom verify package
+thinkroom verify agent
 thinkroom verify process
 ```
 

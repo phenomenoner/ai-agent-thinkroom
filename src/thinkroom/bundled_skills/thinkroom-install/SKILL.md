@@ -3,7 +3,7 @@ name: thinkroom-install
 description: Install and verify Thinkroom skills
 license: MIT
 metadata:
-  version: "0.2.6"
+  version: "0.3.0"
   author: "CK, Martin (Hermes Agent)"
   platforms: "linux"
   tags: "thinkroom, research, installation"
@@ -12,6 +12,15 @@ metadata:
 # Thinkroom install
 
 Use this skill when installing, checking, or removing Thinkroom's managed Agent Skills bundle.
+
+## Select a mode
+
+Run `thinkroom verify package` and `thinkroom verify agent` in the chosen Linux/WSL runtime.
+For a caller-operated notebook, give the host an absolute path to the executable and the arguments
+`mcp --local /absolute/path/to/private-directory`. Use a dedicated owner-only directory on the
+native Linux filesystem. For provider jobs start the service separately and use `mcp` with its
+configured `THINKROOM_ENDPOINT`. Keep the two modes under distinct registrations if both are used.
+Confirm `thinkroom_capabilities` from a fresh host. A new package does not replace a running service.
 
 ## Install
 
@@ -49,8 +58,8 @@ The managed projection contains:
 
 - Installation is idempotent: managed files that still match are classified `EXACT`.
 - New managed files are classified `ADD`.
-- Exact files owned by the allowlisted pre-profile v0.2 receipt are classified `UPDATE` when the
-  current bundle replaces them. The installer migrates only that known receipt and exact payload set.
+- Exact files owned by allowlisted v0.2 receipts are classified `UPDATE` when the bundle
+  replaces them. Migration requires the matching historical manifest and payload hashes.
 - Existing unmanaged, missing-after-receipt, or modified managed files are `DIVERGED`.
 - Never overwrite a `DIVERGED` target. Inspect and reconcile it outside the installer.
 - Keep the generated `.thinkroom/skills-receipt-v1.json`; status and uninstall use it to verify ownership and hashes.

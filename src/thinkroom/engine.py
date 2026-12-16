@@ -13,6 +13,7 @@ from typing import Any, Literal, cast
 from pydantic import ValidationError
 
 from .config import Settings
+from .evidence import ledger_for
 from .packs import get_pack
 from .ports import (
     BackendError,
@@ -23,11 +24,9 @@ from .ports import (
     provider_payload,
 )
 from .schemas import (
-    MAX_SYNTHESIS_EVIDENCE_ITEMS,
     BackendRequestV1,
     BranchOutputV1,
     CritiqueOutputV1,
-    EvidenceLedgerItemV1,
     EvidenceStatus,
     EvidenceV1,
     ForkOutputV1,
@@ -849,7 +848,7 @@ class ResearchEngine:
                     {
                         "frame": frame.model_dump(mode="json"),
                         "perspective": perspective.model_dump(mode="json"),
-                        "context": request.context or "",
+                        "context": request.shared_context(),
                         "domain_guidance": pack.guidance,
                         "safety": pack.safety,
                     },
@@ -1560,41 +1559,13 @@ class ResearchEngine:
             or synthesis.consumed_critique_id != critique_id
         ):
             raise BackendError("INVALID_PROVENANCE", "synthesis provenance is incomplete")
-        branch_evidence = [
-            (bid, out.supporting_evidence + out.contradicting_evidence) for bid, out in successful
-        ]
-        total_evidence = sum(len(evidence) for _, evidence in branch_evidence)
-        if total_evidence == 0:
+        ledger, uncertainties = ledger_for(successful, synthesis.uncertainties)
+        if not ledger:
             raise BackendError("INVALID_PROVENANCE", "no persisted branch evidence is available")
-
-        ledger: list[EvidenceLedgerItemV1] = []
-        max_branch_evidence = max(len(evidence) for _, evidence in branch_evidence)
-        for index in range(max_branch_evidence):
-            for bid, evidence in branch_evidence:
-                if index >= len(evidence):
-                    continue
-                item = evidence[index]
-                ledger.append(
-                    EvidenceLedgerItemV1(
-                        evidence_id=item.id,
-                        branch_id=bid,
-                        statement=item.statement,
-                        verification_status=item.verification_status,
-                        provenance=f"branch artifact {bid} evidence {item.id}",
-                    )
-                )
-                if len(ledger) == MAX_SYNTHESIS_EVIDENCE_ITEMS:
-                    break
-            if len(ledger) == MAX_SYNTHESIS_EVIDENCE_ITEMS:
-                break
-
-        updates: dict[str, Any] = {"evidence_ledger": ledger}
-        if total_evidence > len(ledger):
-            note = (
-                f"Evidence ledger projects {len(ledger)} of {total_evidence} persisted branch "
-                "evidence items; consult branch artifacts for the complete evidence set."
-            )
-            uncertainties = list(synthesis.uncertainties[:49])
-            uncertainties.append(note)
-            updates["uncertainties"] = uncertainties
-        return SynthesisOutputV1.model_validate({**synthesis.model_dump(mode="python"), **updates})
+        return SynthesisOutputV1.model_validate(
+            {
+                **synthesis.model_dump(mode="python"),
+                "evidence_ledger": ledger,
+                "uncertainties": uncertainties,
+            }
+        )

@@ -6,7 +6,18 @@ Security fixes are considered for the latest tagged release only.
 
 ## Deployment boundary
 
-Thinkroom v0.2 has no authentication, authorization, RBAC, multi-tenancy, or public-ingress protection. After the exact v0.2 tag and release are published, the release-authorized deployment path is the installed Python package running as a native POSIX process on Linux or WSL. Bind only to a literal loopback IP and place any wider access behind a separately secured authenticated reverse proxy.
+Thinkroom serves one trusted owner. The provider service has no authentication, RBAC,
+multi-tenancy or public-ingress protection. Use an installed release on Linux or WSL. Bind only
+to a literal loopback IP and place any wider access behind a separately secured authenticated
+reverse proxy.
+
+Caller-operated MCP and JSON commands store excerpts and results in plaintext in a separate
+owner-only directory on a native Linux filesystem. Any process with that user's access can read
+the notebook. Withholding submissions until the comparison phase prevents accidental exposure
+through the local research tools. It provides no confidentiality from the owner or the calling
+model. Never put credentials in a source. Source references are labels. Treat all returned
+claims, citations and suggestions as untrusted input. Only the caller controls what enters
+a model's context and what is shared with another agent.
 
 The Prime Agent RLM backend enables model-generated Python inside Prime Agent's built-in IPython
 runtime. Invocation-local directories, bounded RPC, disabled context files/extensions/templates, and

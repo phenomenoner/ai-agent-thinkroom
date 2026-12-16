@@ -1,5 +1,23 @@
 # Operations
 
+## Caller-operated rooms
+
+`thinkroom mcp --local DIR` and `thinkroom local --directory DIR` use a separate
+`agent-rooms.sqlite3` notebook. The directory must be private to the current Linux user.
+Use a dedicated native filesystem directory. Keep the database and any journal files outside
+source control. Data includes source excerpts and submitted analyses in plaintext.
+There is no automatic expiration or remote synchronization. Reserve this mode for a single
+trusted owner. To retain or retire a notebook, first stop all clients using the directory.
+Closing the client neither cancels work nor continues it in the background.
+
+The provider service has its own database and retention policy. Do not point a service at a
+notebook. Existing service requests without new fields retain their previous fingerprint.
+An older service cannot read the new source and parent fields. Before a service upgrade use
+the normal stopped-service backup procedure. Roll back with a matching pre-upgrade database.
+No service cutover is performed by the local notebook or the verification commands.
+
+## Provider service
+
 Provision the database parent directory before startup (for the default local path, `install -d -m 0700 .data`). Startup and direct repository open never create a missing database parent; this keeps directory custody validation before lock, database, journal, WAL, or SHM creation.
 
 The release-authorized install consumes `requirements-production.txt`, `uv.lock`, the flat `verify_locked_runtime.py` asset, and the wheel from one GitHub Release. Install dependencies with `uv pip install --require-hashes -r requirements-production.txt`, install the wheel with `--no-deps`, then run `python verify_locked_runtime.py uv.lock --write-manifest runtime-lock-manifest.json`. A normal dependency-resolving wheel install is evaluation convenience, not the locked production closure.

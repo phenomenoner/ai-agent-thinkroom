@@ -2,9 +2,43 @@
 
 [English](README.md) · **繁體中文**
 
-> **不要只是多生一個答案，而是多開一條值得研究的路。**
+> **哪一筆證據會讓我們改變決定？**
 
-Thinkroom 是一個隨叫隨到的 AI 智庫，專門處理那些不能只靠模型單次回答就下結論的重要問題。它會把一個高後果問題分成多條彼此獨立的研究路線，用證據檢驗，再匯成一份可追溯的建議；取捨、不確定性與異議不會被藏在結論後面。
+Thinkroom 讓 Codex 和其他 Agent 能把一個決策分開研究，記下證據與異議，等新資料進來再評估。換一個對話，只要保留研究編號，就能接著看當時為什麼這樣決定、哪裡還有爭議，以及哪個檢查最值得先做。
+
+## 先讓 Agent 接手一個問題
+
+0.3 版目前是原始碼候選版。兩種模式各自保存研究紀錄。
+
+| 誰來做分析 | MCP 啟動方式 | 資料放在哪裡 |
+| --- | --- | --- |
+| Codex 或其他呼叫端 Agent 自行分析、提出反例、下結論 | `thinkroom mcp --local /absolute/private/directory` | 使用者指定的私人目錄，由使用者管理保存期限 |
+| 既有服務呼叫已設定的模型 | `thinkroom mcp` | 原本的服務資料庫，沿用服務的保存規則 |
+
+在 Linux 或 WSL 使用 Python 3.12 以上版本和 `uv`，就能先跑一遍本機操作。這項檢查不需要模型金鑰，也不用開 HTTP 服務。
+
+```bash
+uv sync --locked --all-extras --dev
+uv run thinkroom verify agent
+```
+
+自測使用模擬的批次匯入數據。第一輪只有小規模試用結果，無法判斷能否全面開放。重新連線後，Agent 補進尖峰測試結果，再評估一次。兩輪結論都能查到。自測會驗證 MCP、接續研究和引用核對，結束後移除暫存案例。
+
+正式使用本機模式時，把安裝好的 `thinkroom` 執行檔和 `mcp --local /absolute/private/directory` 參數交給 MCP 用戶端。私人目錄請放在 Linux 原生檔案系統。各分支都回覆後，才能查看分析內容。同一個 Agent 可以從不同角度分析，但仍應說明是同一個上下文完成的，不能據此宣稱有多位獨立研究者。
+
+先呼叫 `thinkroom_capabilities` 確認模式，再用 `thinkroom_research` 開題。保留研究編號，之後用 `thinkroom_brief` 接續。回應中的 `next_read` 會指出下一步可讀取的資料。查證時要同時指定分支與證據編號。引文符合原文，只能證明這段話確實出現在提供的資料裡。
+
+[Agent 操作範例](docs/agent-workflows.md) · [安裝與整合](docs/INSTALLATION.md)
+
+### 在 Codex 裡怎麼用
+
+把這段需求交給已連上本機模式的 Agent。以下數字只用來示範操作。
+
+> 用 Thinkroom 評估批次匯入能不能全面開放。目標是 p95 不超過兩秒。試用紀錄寫著「一般時段 p95 為 1.4 秒，未測尖峰」。請從效能和樣本代表性分開檢查。保留引用與反例，告訴我下一個最值得做的測試，並留下研究編號。
+
+新對話再帶入剛才的研究編號。
+
+> 接續研究編號〈ID〉。新紀錄寫著「尖峰時段 p95 為 6.1 秒」。請保留第一輪結果，補進這筆資料再評估，列出結論、採用的證據和仍有疑慮的地方各有什麼變化。
 
 ## 一個好答案，為什麼還不夠
 
@@ -105,13 +139,13 @@ FRAME → FORK → ISOLATED ROLLOUTS → EVIDENCE → DELAYED CRITIQUE → SYNTH
 | CLI | 研究、查詢、列出、取消、啟動服務及執行 MCP。 |
 | Python SDK | 使用遠端 `ThinkroomClient` 或嵌入式 `Thinkroom`。 |
 | REST API | 以穩定的 job 介面整合，並支援冪等請求。 |
-| MCP | `thinkroom_research`、`thinkroom_get_research`、`thinkroom_list_research` 與 `thinkroom_cancel_research`。 |
+| MCP | 分派本機研究、提交分析、交叉檢驗、讀取摘要、逐筆查證，以及補資料重評。 |
 | Agent Skills | 提供安裝、觸發判斷與操作指引。 |
 | Backends | 以 typed ports 隔離 deterministic `scripted`、OpenAI-compatible 與 Prime Agent adapters。 |
 
 Thinkroom 刻意維持 local-first、單節點設計。它可以接進既有 Agent stack，但不接管 Agent、模型供應商或最後的決策權。
 
-## 從原始碼快速開始
+## 從原始碼啟動模型服務
 
 需求：Python 3.12+ 與 [`uv`](https://docs.astral.sh/uv/)。
 
@@ -159,7 +193,7 @@ Codex profile 解析到 `$HOME/.agents/skills`；Hermes profile 解析到
 `$HERMES_HOME/skills`，未設定時預設為 `~/.hermes/skills`。其他相容host可使用
 `--target <absolute-skill-root>`。安裝器具備冪等性，而且不會覆寫未受管理或已分歧的檔案。
 
-## 透過 MCP 連接
+## 透過 MCP 連接模型服務
 
 先啟動服務，再將同一個 Thinkroom stdio MCP server註冊到所選host。
 
@@ -182,7 +216,7 @@ hermes --profile default mcp add thinkroom \
 hermes --profile default mcp test thinkroom
 ```
 
-請在互動提示中啟用所發現的四個Thinkroom tools；接著開啟新的Hermes session或重新載入MCP discovery。
+在互動提示中選擇這個設定檔需要的工具，再開啟新的 Hermes 工作階段或重新載入 MCP 工具清單。
 Named profile必須在每個Thinkroom Skills命令前設定
 `HERMES_HOME="$HOME/.hermes/profiles/<profile-name>"`，並將上述`default`換成同一個
 Hermes profile名稱。
@@ -262,14 +296,16 @@ working/session directory 會在 process 完整 settle 後清除。
 
 若同一個 key 搭配不同 request 重複使用，系統會以 `IDEMPOTENCY_CONFLICT` 拒絕。
 
-## 經 release 授權的正式安裝方式
+## 安裝已發布的版本
+
+下方指令的版本號對應尚未發布的原始碼候選版。正式安裝請採用同一次發行提供的完整檔案。
 
 正式安裝時，wheel、`requirements-production.txt`、`uv.lock` 與 `verify_locked_runtime.py` 必須來自**同一個 GitHub Release**。先安裝精確鎖定的 dependency closure，再以不解析相依套件的方式安裝 wheel：
 
 ```bash
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
-uv pip install --python .venv/bin/python --no-deps thinkroom-0.2.8-py3-none-any.whl
+uv pip install --python .venv/bin/python --no-deps thinkroom-0.3.0-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest runtime-lock-manifest.json
 ```
 
@@ -277,15 +313,11 @@ uv pip install --python .venv/bin/python --no-deps thinkroom-0.2.8-py3-none-any.
 
 ## 維運與安全邊界
 
-Thinkroom v0.2 刻意維持單節點架構：
+模型服務採單一執行個體，使用 SQLite，只接受本機回送位址。資料庫的上層目錄必須事先建立在 Linux 或 POSIX 檔案系統，由執行服務的使用者或 root 持有，且不允許群組或其他人寫入。服務未提供身分驗證、角色權限管理或多租戶隔離。若要開放給其他主機，必須另外配置安全且經過驗證的反向代理。
 
-- production 預設只綁定 literal loopback；
-- SQLite 只支援一個 service instance；
-- database parent 必須事先存在於 Linux/POSIX filesystem，擁有者須為有效 service user（或 root），且不可讓 group/world 寫入；
-- v0.2 沒有 authentication、RBAC 或 multi-tenancy；
-- 若要開放更廣的存取範圍，必須另設安全且經過驗證的 authenticated reverse proxy。
+本機模式的研究紀錄與原始資料會以明文留在指定的私人目錄。同一個作業系統帳號可以讀取該目錄。請勿把金鑰或密碼放進研究資料。
 
-Docker 是由 operator 自行負責的參考資料，不屬於 v0.2 native release claim。若要使用，必須只發布在 host loopback，例如 `-p 127.0.0.1:8787:8787`，並完成 [Operations](docs/OPERATIONS.md) 中的 hardening checklist。
+Docker 僅供維運人員參考。若要使用，請只綁定主機的回送位址，並依照[維運文件](docs/OPERATIONS.md)完成檢查。原生版本的驗收範圍是 Python 套件。
 
 ## 驗證
 
@@ -293,6 +325,7 @@ Docker 是由 operator 自行負責的參考資料，不屬於 v0.2 native relea
 
 ```bash
 thinkroom verify package
+thinkroom verify agent
 thinkroom verify process
 ```
 

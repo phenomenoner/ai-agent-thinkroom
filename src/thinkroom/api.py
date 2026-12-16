@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
@@ -15,6 +16,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from . import __version__
+from .agent_views import Relationship, Section, brief, inspect_page
+from .rooms import TERMINAL, RoomError, revisit_request
 from .schemas import (
     ErrorBody,
     JobList,
@@ -22,7 +26,9 @@ from .schemas import (
     JobState,
     ResearchDetail,
     ResearchDiagnosticsV1,
+    ResearchInput,
     ResearchRequest,
+    Revisit,
 )
 from .service import ThinkroomService, get_service
 
@@ -176,7 +182,9 @@ def create_app(service: ThinkroomService | None = None) -> FastAPI:
         finally:
             await svc.stop()
 
-    app = FastAPI(title="Thinkroom", version="0.2.8", openapi_version="3.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Thinkroom", version=__version__, openapi_version="3.1.0", lifespan=lifespan
+    )
     app.add_middleware(RequestBodyLimitMiddleware, max_bytes=svc.settings.max_context_bytes)
     app.add_middleware(LoopbackHostMiddleware)
 
@@ -192,7 +200,20 @@ def create_app(service: ThinkroomService | None = None) -> FastAPI:
                 "message": "request exceeds configured limit"
                 if too_large
                 else "request validation failed",
-                "details": {"errors": exc.errors()},
+                "details": {
+                    "errors": [
+                        {
+                            "type": item["type"],
+                            "loc": list(
+                                item["loc"][:-1]
+                                if item["type"] == "extra_forbidden"
+                                else item["loc"]
+                            ),
+                            "msg": "input validation failed",
+                        }
+                        for item in exc.errors()[:50]
+                    ]
+                },
             },
         )
 
@@ -238,7 +259,36 @@ def create_app(service: ThinkroomService | None = None) -> FastAPI:
 
     @app.get("/api/v1/version")
     async def version() -> dict[str, str]:
-        return {"version": "0.2.8", "schema_version": "1"}
+        return {"version": __version__, "schema_version": "1"}
+
+    @app.get("/api/v1/capabilities")
+    async def capabilities() -> dict[str, Any]:
+        return {
+            "mode": "service",
+            "ready": svc.ready,
+            "backend": svc.settings.backend,
+            "demonstration": svc.settings.backend == "scripted",
+            "version": app.version,
+            "max_context_bytes": svc.settings.max_context_bytes,
+            "max_wait_seconds": 20,
+            "max_sources": 12,
+            "max_source_characters": 24000,
+            "max_shared_characters": 100000,
+            "domains": ["generic", "coding", "trading"],
+            "branch_count": {"min": 2, "max": 6},
+            "retention_days": svc.settings.retention_days,
+        }
+
+    def detail_for(job_id: str) -> ResearchDetail:
+        detail = svc.research_detail(job_id)
+        if detail is None:
+            raise err(404, "NOT_FOUND", "research job not found")
+        return detail
+
+    def parent_for(d: ResearchDetail) -> ResearchDetail | None:
+        if d.request.parent_job_id and d.state == JobState.SUCCEEDED:
+            return svc.research_detail(d.request.parent_job_id)
+        return None
 
     def resource(job_id: str) -> JobResource:
         row = svc.repo.get_job(job_id)
@@ -265,9 +315,40 @@ def create_app(service: ThinkroomService | None = None) -> FastAPI:
         },
     )
     async def create(
-        req: ResearchRequest,
+        req: ResearchInput,
         response: Response,
         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ) -> JobResource:
+        return await submit(ResearchRequest(**req.model_dump()), response, idempotency_key)
+
+    @app.post(
+        "/api/v1/research/{job_id}/revisit",
+        status_code=202,
+        response_model=JobResource,
+        responses={
+            200: {"model": JobResource},
+            404: {"model": ErrorBody},
+            409: {"model": ErrorBody},
+            422: {"model": ErrorBody},
+            429: {"model": ErrorBody},
+        },
+    )
+    async def revisit(
+        job_id: str,
+        addition: Revisit,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ) -> JobResource:
+        try:
+            req = revisit_request(detail_for(job_id), addition.sources)
+        except RoomError as exc:
+            raise err(
+                409 if str(exc) == "WRONG_PHASE" else 422, str(exc), "cannot revisit this research"
+            ) from None
+        return await submit(req, response, idempotency_key)
+
+    async def submit(
+        req: ResearchRequest, response: Response, idempotency_key: str | None
     ) -> JobResource:
         request_bytes = len(
             json.dumps(
@@ -312,6 +393,57 @@ def create_app(service: ThinkroomService | None = None) -> FastAPI:
         else:
             response.status_code = 202
         return result
+
+    @app.get(
+        "/api/v1/research/{job_id}/brief",
+        responses={404: {"model": ErrorBody}, 422: {"model": ErrorBody}},
+    )
+    async def read_brief(job_id: str, wait_seconds: int = Query(0, ge=0, le=20)) -> dict[str, Any]:
+        """Wait for terminal state or return a current snapshot. Never cancel a worker."""
+        if wait_seconds:
+            loop = asyncio.get_running_loop()
+            until = loop.time() + wait_seconds
+            for _ in range(wait_seconds * 4):
+                state = svc.repo.job_state(job_id)
+                remaining = until - loop.time()
+                if not state or state in TERMINAL or remaining <= 0:
+                    break
+                await asyncio.sleep(min(0.25, remaining))
+        d = detail_for(job_id)
+        return brief(d, parent=parent_for(d))
+
+    @app.get(
+        "/api/v1/research/{job_id}/inspect",
+        responses={404: {"model": ErrorBody}, 409: {"model": ErrorBody}, 422: {"model": ErrorBody}},
+    )
+    async def inspect(
+        job_id: str,
+        section: Section,
+        branch_id: str | None = Query(None, min_length=1, max_length=128),
+        evidence_id: str | None = Query(None, min_length=1, max_length=64),
+        source_id: str | None = Query(None, min_length=1, max_length=64),
+        relationship: Relationship | None = None,
+        offset: int = Query(0, ge=0),
+        limit: int = Query(5, ge=1, le=20),
+    ) -> dict[str, Any]:
+        d = detail_for(job_id)
+        try:
+            return inspect_page(
+                d,
+                section=section,
+                branch_id=branch_id,
+                evidence_id=evidence_id,
+                source_id=source_id,
+                relationship=relationship,
+                offset=offset,
+                limit=limit,
+                parent=parent_for(d) if section == "changes" else None,
+            )
+        except RoomError as exc:
+            status = (
+                409 if str(exc) == "SEALED" else 404 if str(exc).endswith("_NOT_FOUND") else 422
+            )
+            raise err(status, str(exc), "research view unavailable") from None
 
     @app.get("/api/v1/research", response_model=JobList, responses={422: {"model": ErrorBody}})
     async def list_research(

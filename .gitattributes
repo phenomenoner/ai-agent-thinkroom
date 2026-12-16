@@ -1,2 +1,3 @@
 src/thinkroom/bundled_skills/** text eol=lf
 tests/fixtures/thinkroom-*-v020-preprofiles.txt text eol=lf
+tests/fixtures/thinkroom-*-v026.txt text eol=lf

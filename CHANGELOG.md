@@ -2,6 +2,20 @@
 
 All notable changes to Thinkroom are documented here.
 
+## 0.3.0 (unreleased)
+
+- Run a caller-operated research notebook over stdio MCP or JSON on stdin. Resume after a host
+  restart, inspect assignments, commit branch reports, compare disagreement and cite a decision.
+- Read bounded summaries and evidence pages from either mode. Service clients can wait up to
+  20 seconds without affecting the worker. Existing service tools remain available.
+- Supply excerpts, check quote positions against the stored UTF-8 text, and revisit a decision
+  with additional records. Exact matches remain distinct from independent verification.
+- Verify the installed agent workflow using a temporary two-round MCP example. Managed Skills
+  upgrades recognize the exact previous 0.2.6 bundle in addition to older supported receipts.
+- Preserve request fingerprints for existing jobs. Validation errors omit request bodies.
+  The locked runtime is unchanged. The package now requires Pydantic 2.12 or newer and MCP
+  1.29.1 or newer within the 1.x series.
+
 ## 0.2.8 — 2026-09-16
 
 ### Fixed

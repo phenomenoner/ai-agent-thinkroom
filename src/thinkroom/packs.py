@@ -27,7 +27,7 @@ class Pack:
     def frame(self, request: ResearchRequest) -> dict[str, object]:
         return {
             "question": request.question,
-            "context": request.context or "",
+            "context": request.shared_context(),
             "domain": self.name,
             "guidance": self.guidance,
             "safety": self.safety,

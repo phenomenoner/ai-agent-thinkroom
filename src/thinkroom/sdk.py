@@ -7,11 +7,18 @@ from typing import Any, Literal
 
 import httpx
 
+from .agent_views import Section
 from .config import Settings
 from .schemas import ResearchRequest
 from .service import ThinkroomService
 
 _SAFE_REMOTE_ERRORS: dict[str, tuple[str, str]] = {
+    "WRONG_PHASE": ("WRONG_PHASE", "research is not ready for this operation"),
+    "SEALED": ("SEALED", "branch results have not been released"),
+    "CONTEXT_LIMIT": ("CONTEXT_LIMIT", "combined context is too large"),
+    "DUPLICATE_SOURCE": ("DUPLICATE_SOURCE", "source ID already in use"),
+    "SOURCE_NOT_FOUND": ("SOURCE_NOT_FOUND", "unknown source ID"),
+    "BRANCH_NOT_FOUND": ("BRANCH_NOT_FOUND", "unknown branch ID"),
     "PAYLOAD_TOO_LARGE": ("PAYLOAD_TOO_LARGE", "request exceeds configured limit"),
     "INVALID_ARGUMENT": ("INVALID_ARGUMENT", "request is invalid"),
     "INVALID_REQUEST": ("INVALID_REQUEST", "request is invalid"),
@@ -146,17 +153,46 @@ class ThinkroomClient:
             request["headers"] = {"Idempotency-Key": idempotency_key}
         return self._request("POST", "/api/v1/research", **request)
 
+    @staticmethod
+    def _job(job_id: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
+            raise ThinkroomError(422, "INVALID_ARGUMENT", "invalid job id")
+        return f"/api/v1/research/{job_id}"
+
+    def capabilities(self) -> dict[str, Any]:
+        return self._request("GET", "/api/v1/capabilities")
+
+    def brief(self, job_id: str, wait_seconds: int = 0) -> dict[str, Any]:
+        return self._request(
+            "GET", self._job(job_id) + "/brief", params={"wait_seconds": wait_seconds}
+        )
+
+    def inspect(self, job_id: str, section: Section, **filters: Any) -> dict[str, Any]:
+        params = {
+            "section": section,
+            **{key: val for key, val in filters.items() if val is not None},
+        }
+        return self._request("GET", self._job(job_id) + "/inspect", params=params)
+
+    def revisit(
+        self, job_id: str, sources: list[dict[str, Any]], *, idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else {}
+        return self._request(
+            "POST", self._job(job_id) + "/revisit", json={"sources": sources}, headers=headers
+        )
+
     def get(self, job_id: str) -> dict[str, Any]:
-        return self._request("GET", f"/api/v1/research/{job_id}")
+        return self._request("GET", self._job(job_id))
 
     def diagnostics(self, job_id: str) -> dict[str, Any]:
-        return self._request("GET", f"/api/v1/research/{job_id}/diagnostics")
+        return self._request("GET", self._job(job_id) + "/diagnostics")
 
     def list(self, **kwargs: Any) -> dict[str, Any]:
         return self._request("GET", "/api/v1/research", params=kwargs)
 
     def cancel(self, job_id: str) -> dict[str, Any]:
-        return self._request("DELETE", f"/api/v1/research/{job_id}")
+        return self._request("DELETE", self._job(job_id))
 
 
 class Thinkroom:

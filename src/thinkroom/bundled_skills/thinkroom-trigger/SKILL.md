@@ -3,7 +3,7 @@ name: thinkroom-trigger
 description: Choose Thinkroom for consequential uncertainty
 license: MIT
 metadata:
-  version: "0.2.6"
+  version: "0.3.0"
   author: "CK, Martin (Hermes Agent)"
   platforms: "linux"
   tags: "thinkroom, research, decision-support"
@@ -35,7 +35,10 @@ Typical examples include architecture choices, product strategy, investment thes
 
 When the trigger passes:
 
-1. Load `thinkroom-operate`.
+1. Load `thinkroom-operate`. If a job ID already exists, read its brief before creating another.
+   Use caller-operated local rooms for work supplied by the host and service mode for configured
+   provider runs. Confirm the actual route and data-sharing authority. Never silently substitute
+   a scripted demonstration or treat several answers from one context as independent witnesses.
 2. Frame one explicit question plus only the context every branch should share.
 3. Choose the smallest branch count that covers distinct hypotheses; the default is three.
 4. Submit with an idempotency key when retries are possible.

@@ -47,6 +47,7 @@ jobs:
           "$RUNTIME/bin/python" scripts/verify_locked_runtime.py uv.lock \
             --manifest "$RUNNER_TEMP/thinkroom-runtime-lock.json"
           "$RUNTIME/bin/thinkroom" verify package
+          "$RUNTIME/bin/thinkroom" verify agent
           "$RUNTIME/bin/thinkroom" verify process
 
 # Docker is intentionally absent: it is operator-owned reference material,

@@ -1,6 +1,9 @@
-# Thinkroom v0.2 — Product and Software Design Specification
+# Thinkroom — Product and Software Design Specification
 
-Status: **FROZEN FOR IMPLEMENTATION**
+The [0.3 agent workflow](agent-workflows.md) adds a caller-operated stdio mode and bounded views
+of provider jobs. The v0.2 service contract and release gates below continue to apply. The local
+notebook has no provider queue. Its caller supplies each branch, critique and decision, and an
+interrupted session resumes from the last committed stage.
 
 Deployment amendment (2026-08-28): the native Python package and POSIX/WSL process are the v0.2 production authority. Docker is retained only as operator-owned reference material and is outside the native release claim.
 
@@ -126,7 +129,9 @@ Cancellation of a queued job becomes terminal without invoking a backend. Cancel
 - Web: submit a question and inspect/poll a complete evidence-rich result.
 - CLI: `thinkroom research`, `thinkroom get`, `thinkroom list`, `thinkroom serve`, and `thinkroom mcp`.
 - Python: `ThinkroomClient` for remote operation and `Thinkroom` for embedded use.
-- MCP: `thinkroom_research`, `thinkroom_get_research`, and `thinkroom_list_research`.
+- Service MCP includes the original research, full read, listing and cancellation tools. Both modes
+  expose capabilities, a brief, inspection and reassessment. Only the caller-operated mode accepts
+  branch reports, critique and decisions. It has no unrestricted full-result read.
 - Agent Skills: packaged install, trigger, and operation skills use the same CLI/REST/MCP contracts.
 
 Long-running REST and MCP submission SHALL return a job handle rather than keep a request open for the full research duration.
@@ -340,6 +345,10 @@ Provider settings are `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `PRIM
 - `POST /api/v1/research` → `202` with job resource; `Idempotency-Key` supported.
 - `GET /api/v1/research` → paginated newest-first jobs.
 - `GET /api/v1/research/{job_id}` → complete job and result.
+- `GET /api/v1/capabilities` → mode, backend type, readiness and limits without provider contact.
+- `GET /api/v1/research/{job_id}/brief` → compact status and decision. An optional wait is at most 20 seconds.
+- `GET /api/v1/research/{job_id}/inspect` → one section with offset pagination, at most 20 items.
+- `POST /api/v1/research/{job_id}/revisit` → a fresh job with additional source records and a server-bound parent ID.
 - `DELETE /api/v1/research/{job_id}` → cancellation request.
 - `GET /health/live` → process liveness.
 - `GET /health/ready` → store and worker readiness.

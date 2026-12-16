@@ -13,6 +13,8 @@ build/
 *.db
 *.db-shm
 *.db-wal
+agent-rooms.sqlite3
+agent-rooms.sqlite3-*
 .data/
 
 # Secrets and local config

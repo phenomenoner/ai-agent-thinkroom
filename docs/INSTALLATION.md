@@ -1,8 +1,30 @@
 # Installation and agent integration
 
-Thinkroom has one runtime and two supported local agent-integration profiles. The research service, Prime Agent backend, database, and MCP server are identical in both profiles. Only the Agent Skills root and the host's MCP registry differ.
+One package supports Codex, Hermes and other stdio clients. Choose who performs the research before selecting the host registration.
 
-## Deployment topology
+## Agent-operated notebook
+
+For a Linux or WSL installation, choose a new private directory on a native Linux filesystem.
+Keep it separate from the service database. Existing directories must be owned by the effective
+user with no group or other access. The command can create the last directory under a trusted parent.
+The notebook persists after the agent exits. It does not listen on a port or start a provider.
+
+```bash
+uv sync --locked --all-extras --dev
+uv run thinkroom verify agent
+codex mcp add thinkroom-local -- "$PWD/.venv/bin/thinkroom" mcp --local "$HOME/.thinkroom-local"
+```
+
+With a wheel installation, use the installed executable's absolute path. For other hosts configure
+that executable with the argument array `["mcp", "--local", "/absolute/private/directory"]`.
+Choose a distinct registration name from any existing provider connection. Start a fresh session,
+discover the tools and confirm that `thinkroom_capabilities` returns `mode: local` and
+`provider_requests: false`. In this mode the host supplies findings. The profile commands below
+install the same three skills for both modes.
+
+For jobs handled by the existing provider service, follow the remaining service instructions.
+
+## Provider service topology
 
 ```text
 Codex App / CLI / IDE                    Hermes Agent
@@ -18,7 +40,7 @@ Codex App / CLI / IDE                    Hermes Agent
                    one native RLM child
 ```
 
-The host agent is a client of Thinkroom. It does not become Thinkroom's provider backend. Native RLM is released inside `PrimeAgentBackend`; Codex and Hermes use the same four Thinkroom MCP tools.
+In service mode, the host is a client of Thinkroom. The service owns the provider calls and the research lifecycle. For Prime, native RLM runs inside `PrimeAgentBackend`. A service call to `thinkroom_capabilities` identifies the configured backend. Never treat the scripted backend as a research result.
 
 ## 1. Install the common runtime
 
@@ -124,8 +146,7 @@ hermes --profile "$HERMES_PROFILE" mcp test thinkroom
 
 The Thinkroom profile resolves to `$HERMES_HOME/skills`; when `HERMES_HOME` is unset it defaults to `~/.hermes/skills`. A configured `HERMES_HOME` must be a non-empty absolute path. `--args` must remain last in `hermes mcp add`.
 
-`hermes mcp add` connects immediately and prompts for tool selection. Enable all four Thinkroom tools.
-Start a fresh Hermes session or reload MCP discovery. The four tools appear with the `mcp_thinkroom_` prefix.
+Select the tools appropriate to the profile, then start a fresh Hermes session or reload MCP discovery.
 
 ## 2C. Custom or repository-local profile
 
@@ -142,7 +163,7 @@ Exactly one of `--profile` or `--target` is required. Installation remains recei
 
 1. Read back skill status; every managed path must be `EXACT`.
 2. Probe the host's MCP registry (`codex mcp list` or `hermes --profile <name> mcp test thinkroom`).
-3. Run `thinkroom verify package` and `thinkroom verify process` from the installed wheel.
+3. Run `thinkroom verify package`, `thinkroom verify agent` and `thinkroom verify process` from the installed wheel.
 4. Run `scripts/smoke_prime_backend.py` and `scripts/smoke_prime_e2e.py` against the exact installed runtime for the Prime/RLM claim.
 5. Treat a real-provider smoke as integration evidence, not proof of research correctness or model quality.
 

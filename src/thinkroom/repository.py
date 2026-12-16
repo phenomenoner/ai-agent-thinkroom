@@ -458,6 +458,15 @@ class SQLiteRepository:
             self._db().execute("SELECT * FROM research_jobs WHERE job_id=?", (job_id,)).fetchone()
         )
 
+    def job_state(self, job_id: str) -> str | None:
+        """Observe a wait without repeatedly loading the request and its source texts."""
+        row = (
+            self._db()
+            .execute("SELECT state FROM research_jobs WHERE job_id=?", (job_id,))
+            .fetchone()
+        )
+        return row["state"] if row else None
+
     def list_jobs(self, limit: int, before: tuple[str, str] | None = None) -> list[sqlite3.Row]:
         db = self._db()
         if before:

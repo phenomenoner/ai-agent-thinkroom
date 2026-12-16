@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, TypeVar
+from typing import Annotated, Any, TypeVar, cast
 
 import typer
 import uvicorn
+from pydantic import ValidationError
 
+from .agent_views import Section
 from .api import create_app
 from .config import Settings
+from .schemas import Revisit
 from .sdk import ThinkroomClient, ThinkroomError
 from .service import ThinkroomService
 
@@ -64,7 +68,11 @@ def research(
     branch_count: int = 3,
     idempotency_key: str | None = None,
     endpoint: str | None = None,
+    sources_stdin: bool = typer.Option(
+        False, "--sources-stdin", help="Read an array of source excerpts from standard input."
+    ),
 ) -> None:
+    extra = {"sources": _read_sources()} if sources_stdin else {}
     print(
         json.dumps(
             _remote(
@@ -73,6 +81,7 @@ def research(
                     context=context,
                     domain=domain,
                     branch_count=branch_count,
+                    **extra,
                     idempotency_key=idempotency_key,
                 )
             ),
@@ -112,10 +121,137 @@ def serve(host: str | None = None, port: int | None = None) -> None:
 
 
 @app.command()
-def mcp() -> None:
+def capabilities(endpoint: str | None = None) -> None:
+    """Check the service mode and limits without spending a model call."""
+    print(json.dumps(_remote(ThinkroomClient(endpoint).capabilities), ensure_ascii=False))
+
+
+@app.command()
+def brief(
+    job_id: str, wait_seconds: int = typer.Option(0, min=0, max=20), endpoint: str | None = None
+) -> None:
+    """Read a compact brief. Waiting never cancels the job."""
+    print(
+        json.dumps(
+            _remote(lambda: ThinkroomClient(endpoint).brief(job_id, wait_seconds)),
+            ensure_ascii=False,
+        )
+    )
+
+
+@app.command("inspect")
+def inspect_job(
+    job_id: str,
+    section: str = typer.Option(...),
+    branch_id: str | None = None,
+    evidence_id: str | None = None,
+    source_id: str | None = None,
+    relationship: str | None = None,
+    offset: int = 0,
+    limit: int = 5,
+    endpoint: str | None = None,
+) -> None:
+    """Read one page of branches, evidence, checks, critique, decision or changes."""
+    print(
+        json.dumps(
+            _remote(
+                lambda: ThinkroomClient(endpoint).inspect(
+                    job_id,
+                    cast(Section, section),
+                    branch_id=branch_id,
+                    evidence_id=evidence_id,
+                    source_id=source_id,
+                    relationship=relationship,
+                    offset=offset,
+                    limit=limit,
+                )
+            ),
+            ensure_ascii=False,
+        )
+    )
+
+
+def _read_json() -> Any:
+    data = sys.stdin.buffer.read(1_000_001)
+    if len(data) > 1_000_000:
+        raise typer.BadParameter("PAYLOAD_TOO_LARGE")
+    try:
+        return json.loads(data)
+    except (ValueError, RecursionError):
+        raise typer.BadParameter("INVALID_ARGUMENT: expected JSON on stdin") from None
+
+
+def _read_sources() -> list[dict[str, Any]]:
+    try:
+        return Revisit(sources=_read_json()).model_dump(mode="json")["sources"]
+    except ValidationError:
+        raise typer.BadParameter("INVALID_ARGUMENT: invalid source list") from None
+
+
+@app.command()
+def revisit(job_id: str, idempotency_key: str | None = None, endpoint: str | None = None) -> None:
+    """Start a fresh assessment with an array of additional sources on stdin."""
+    sources = _read_sources()
+    print(
+        json.dumps(
+            _remote(
+                lambda: ThinkroomClient(endpoint).revisit(
+                    job_id, sources, idempotency_key=idempotency_key
+                )
+            ),
+            ensure_ascii=False,
+        )
+    )
+
+
+@app.command()
+def local(
+    directory: Annotated[Path, typer.Option("--directory")],
+    tool: Annotated[str | None, typer.Argument()] = None,
+    schema: bool = False,
+) -> None:
+    """List local tools, inspect --schema, or run TOOL with a JSON object on stdin."""
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    from .agent_tools import catalog
+    from .local import LocalResearch
+    from .mcp import invoke_tool
+
+    tools = catalog(LocalResearch(directory))
+    if not tool:
+        print(json.dumps({name: spec.description for name, spec in tools.items()}, indent=2))
+        return
+    name = tool if tool.startswith("thinkroom_") else "thinkroom_" + tool
+    if name not in tools:
+        raise typer.BadParameter("UNKNOWN_TOOL")
+    if schema:
+        print(json.dumps(tools[name].inputs.model_json_schema(), indent=2))
+        return
+    payload = {} if name == "thinkroom_capabilities" else _read_json()
+    if not isinstance(payload, dict):
+        raise typer.BadParameter("INVALID_ARGUMENT: expected an object")
+    try:
+        result = invoke_tool(tools, name, payload, local=True)
+    except ToolError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from None
+    print(json.dumps(result, ensure_ascii=False))
+
+
+@app.command()
+def mcp(
+    local: Annotated[
+        Path | None,
+        typer.Option(
+            "--local",
+            help="Caller-operated research in a private directory, without a provider or service.",
+        ),
+    ] = None,
+) -> None:
+    """Run the stdio server. By default it connects to the configured research service."""
     from .mcp import run_stdio
 
-    run_stdio()
+    run_stdio(local)
 
 
 @skills_app.command("install")
@@ -147,6 +283,14 @@ def skills_uninstall(
 
     uninstall(_skills_target(target, profile))
     print("uninstalled")
+
+
+@verify_app.command("agent")
+def verify_agent_command() -> None:
+    """Exercise local MCP, restart and reassessment with temporary synthetic data."""
+    from .verify_agent import verify_agent
+
+    print(json.dumps(verify_agent(), sort_keys=True))
 
 
 @verify_app.command("package")

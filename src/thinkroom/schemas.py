@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
 
 
 class StrictModel(BaseModel):
@@ -159,14 +160,17 @@ class BranchAssessmentV1(StrictModel):
     support_level: Literal["strong", "mixed", "weak"]
 
 
-class CritiqueOutputV1(StrictModel):
-    schema_version: Literal[1] = 1
+class Critique(StrictModel):
     agreements: list[BoundedItem] = Field(min_length=1, max_length=50)
     contradictions: list[BoundedItem] = Field(min_length=1, max_length=50)
     unsupported_claims: list[BoundedItem] = Field(min_length=1, max_length=50)
     blind_spots: list[BoundedItem] = Field(min_length=1, max_length=50)
     discriminating_evidence: list[BoundedItem] = Field(min_length=1, max_length=50)
     branch_assessments: list[BranchAssessmentV1] = Field(min_length=1, max_length=6)
+
+
+class CritiqueOutputV1(Critique):
+    schema_version: Literal[1] = 1
     consumed_branch_ids: list[BoundedId] = Field(min_length=1, max_length=6)
 
     @model_validator(mode="after")
@@ -196,19 +200,22 @@ class EvidenceLedgerItemV1(StrictModel):
 MAX_SYNTHESIS_EVIDENCE_ITEMS = 50
 
 
-class SynthesisOutputV1(StrictModel):
-    schema_version: Literal[1] = 1
+class DecisionContent(StrictModel):
     disposition: Disposition
     recommendation: str = Field(min_length=1, max_length=12000)
     rationale: str = Field(min_length=1, max_length=12000)
     ranked_alternatives: list[AlternativeV1] = Field(min_length=1, max_length=50)
-    evidence_ledger: list[EvidenceLedgerItemV1] = Field(
-        min_length=1, max_length=MAX_SYNTHESIS_EVIDENCE_ITEMS
-    )
     disagreements: list[BoundedItem] = Field(min_length=1, max_length=50)
     uncertainties: list[BoundedItem] = Field(min_length=1, max_length=50)
     falsifiers: list[BoundedItem] = Field(min_length=1, max_length=50)
     next_actions: list[BoundedItem] = Field(min_length=1, max_length=20)
+
+
+class SynthesisOutputV1(DecisionContent):
+    schema_version: Literal[1] = 1
+    evidence_ledger: list[EvidenceLedgerItemV1] = Field(
+        min_length=1, max_length=MAX_SYNTHESIS_EVIDENCE_ITEMS
+    )
     source_attempt_id: BoundedId
     consumed_branch_ids: list[BoundedId] = Field(min_length=1, max_length=6)
     consumed_critique_id: BoundedId
@@ -305,7 +312,25 @@ class BackendRequestV1(StrictModel):
         return values
 
 
-class ResearchRequest(StrictModel):
+class Source(StrictModel):
+    """A caller-supplied excerpt. References are labels and are never dereferenced."""
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
+    text: Annotated[str, StringConstraints(strip_whitespace=False, min_length=1, max_length=24000)]
+    reference: str | None = Field(default=None, min_length=1, max_length=512)
+
+    @model_validator(mode="after")
+    def nonblank(self) -> Source:
+        if not self.text.strip():
+            raise ValueError("empty source")
+        return self
+
+
+class Revisit(StrictModel):
+    sources: list[Source] = Field(min_length=1, max_length=12)
+
+
+class ResearchInput(StrictModel):
     question: str = Field(min_length=10, max_length=10000)
     context: str | None = Field(default=None, max_length=100000)
     domain: Literal["generic", "coding", "trading"] = "generic"
@@ -313,6 +338,38 @@ class ResearchRequest(StrictModel):
     branch_count: int = Field(default=3, ge=2, le=6)
     deadline_seconds: int | None = Field(default=None, ge=30, le=7200)
     deadline: datetime | None = None
+    # Absent extensions retain the original request shape, including the idempotency digest.
+    sources: list[Source] = Field(
+        default_factory=list, max_length=12, exclude_if=lambda value: not value
+    )
+
+    def shared_context(self) -> str:
+        if not self.sources:
+            return self.context or ""
+        return json.dumps(
+            {
+                "context": self.context or "",
+                "excerpts": [
+                    {"id": f"source:{s.id}", "reference": s.reference, "text": s.text}
+                    for s in self.sources
+                ],
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+
+    @model_validator(mode="after")
+    def bounded_shared_context(self) -> ResearchInput:
+        if len({s.id for s in self.sources}) != len(self.sources):
+            raise ValueError("duplicate source ID")
+        if len(self.shared_context()) > 100000:
+            raise ValueError("shared context exceeds 100000 characters")
+        return self
+
+
+class ResearchRequest(ResearchInput):
+    # Only a server-constructed reassessment may name its predecessor.
+    parent_job_id: BoundedId | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ErrorBody(StrictModel):
