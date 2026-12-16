@@ -1,7 +1,8 @@
 [project]
 name = "thinkroom"
 version = "0.3.0"
-description = "Agent-led research with traceable evidence, dissent and reassessment"
+description = "Local-first research notebook and MCP server for AI agents with traceable citations and linked decisions"
+keywords = ["mcp", "codex", "ai-agents", "research", "decision-support", "citations"]
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [
@@ -28,6 +29,8 @@ thinkroom = "thinkroom.cli:app"
 [project.urls]
 Repository = "https://github.com/phenomenoner/ai-agent-thinkroom"
 Issues = "https://github.com/phenomenoner/ai-agent-thinkroom/issues"
+Documentation = "https://github.com/phenomenoner/ai-agent-thinkroom/blob/main/docs/agent-workflows.md"
+Changelog = "https://github.com/phenomenoner/ai-agent-thinkroom/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling==1.32.0"]
