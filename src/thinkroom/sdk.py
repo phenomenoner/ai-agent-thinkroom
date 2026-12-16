@@ -9,7 +9,7 @@ import httpx
 
 from .agent_views import Section
 from .config import Settings
-from .schemas import ResearchRequest
+from .schemas import ResearchInput, ResearchRequest
 from .service import ThinkroomService
 
 _SAFE_REMOTE_ERRORS: dict[str, tuple[str, str]] = {
@@ -205,14 +205,14 @@ class Thinkroom:
         self.settings = settings or Settings.from_env()
 
     def research(self, question: str, context: str | None = None, **kwargs: Any) -> dict[str, Any]:
+        submission = ResearchInput(question=question, context=context, domain=self.domain, **kwargs)
+        req = ResearchRequest(**submission.model_dump())
+
         async def run() -> dict[str, Any]:
             service = ThinkroomService(self.settings)
             await service.start()
             try:
                 assert service.engine is not None
-                req = ResearchRequest(
-                    question=question, context=context, domain=self.domain, **kwargs
-                )
                 job, _ = await service.engine.submit(req)
                 while True:
                     row = service.repo.get_job(job)

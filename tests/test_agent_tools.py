@@ -310,3 +310,47 @@ def test_local_storage_refuses_foreign_metadata_or_loosened_permissions(tmp_path
     private.chmod(0o755)
     with pytest.raises(ValueError, match="private"):
         store.research(QUESTION)
+
+
+@pytest.mark.parametrize(
+    "ddl",
+    [
+        "CREATE TABLE sqlitearchive (note TEXT)",
+        "CREATE TABLE other (note TEXT); DROP TABLE other",
+        "VACUUM",
+        "PRAGMA application_id=800",
+    ],
+)
+def test_notebook_does_not_adopt_an_existing_database(tmp_path, ddl):
+    import sqlite3
+
+    from thinkroom.local import LocalResearch
+
+    db_path = tmp_path / "agent-rooms.sqlite3"
+    db = sqlite3.connect(db_path)
+    try:
+        db.executescript(ddl)
+    finally:
+        db.close()
+    before = db_path.read_bytes()
+    with pytest.raises(ValueError, match="compatible"):
+        LocalResearch(tmp_path)
+    assert db_path.read_bytes() == before
+
+
+def test_capabilities_rechecks_live_directory_and_database(tmp_path):
+    from thinkroom.agent_tools import catalog
+    from thinkroom.local import LocalResearch
+
+    client = LocalResearch(tmp_path)
+    check = catalog(client)["thinkroom_capabilities"]
+    assert check.invoke({}, local=True)["ready"] is True
+    tmp_path.chmod(0o755)
+    try:
+        assert check.invoke({}, local=True)["ready"] is False
+    finally:
+        tmp_path.chmod(0o700)
+    assert check.invoke({}, local=True)["ready"] is True
+    client.path.rename(tmp_path / "original.sqlite3")
+    assert check.invoke({}, local=True)["ready"] is False
+    assert not client.path.exists()

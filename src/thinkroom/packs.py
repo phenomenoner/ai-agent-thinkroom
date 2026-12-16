@@ -49,7 +49,7 @@ class Pack:
 PACKS: dict[str, Pack] = {
     "generic": Pack(
         "generic",
-        "generic-v1",
+        "generic-v2",
         "evidence quality, feasibility, reversibility, consequences, missing information",
         "General decision support; state uncertainty.",
         (
@@ -63,7 +63,7 @@ PACKS: dict[str, Pack] = {
     ),
     "coding": Pack(
         "coding",
-        "coding-v1",
+        "coding-v2",
         "correctness, simplicity, maintainability, migration and rollback cost, security, operability, testability",
         "Advisory only. Do not modify repositories; identify needed repository evidence.",
         (
@@ -77,7 +77,7 @@ PACKS: dict[str, Pack] = {
     ),
     "trading": Pack(
         "trading",
-        "trading-v1",
+        "trading-v2",
         "thesis quality, out-of-sample validity, robustness, drawdown, regime dependency, execution cost, alternative explanations",
         "Research and decision support only. Never execute trades or provide execution instructions.",
         (

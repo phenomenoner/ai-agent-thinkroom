@@ -15,6 +15,11 @@ class StrictModel(BaseModel):
 BoundedText = Annotated[str, Field(min_length=1, max_length=4000)]
 BoundedItem = Annotated[str, Field(min_length=1, max_length=4000)]
 BoundedId = Annotated[str, Field(min_length=1, max_length=128)]
+# Quote identity, offsets and retry receipts depend on every character.
+VerbatimText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=False, min_length=1, max_length=4000, pattern=r"\S"),
+]
 
 
 def text(min_len: int = 1, max_len: int = 4000) -> Any:
@@ -69,7 +74,7 @@ class ProgressSubstate(StrEnum):
 class EvidenceV1(StrictModel):
     schema_version: Literal[1] = 1
     id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
-    statement: BoundedText
+    statement: VerbatimText
     relationship: Literal["supports", "contradicts"]
     source_label: str | None = Field(default=None, min_length=1, max_length=4000)
     source_reference: str | None = Field(default=None, min_length=1, max_length=2048)
@@ -192,7 +197,7 @@ class AlternativeV1(StrictModel):
 class EvidenceLedgerItemV1(StrictModel):
     evidence_id: BoundedId
     branch_id: BoundedId
-    statement: BoundedText
+    statement: VerbatimText
     verification_status: EvidenceStatus
     provenance: BoundedText
 

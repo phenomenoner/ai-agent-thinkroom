@@ -31,6 +31,7 @@ from .service import (
 )
 
 _MAX_ROOM_BYTES = 10_000_000
+_APPLICATION_ID = 0x54485231  # THR1
 _SCHEMA = """CREATE TABLE rooms (
  job_id TEXT PRIMARY KEY, created_at TEXT NOT NULL, question TEXT NOT NULL,
  state TEXT NOT NULL, idempotency_key TEXT UNIQUE, request_hash TEXT NOT NULL,
@@ -48,19 +49,16 @@ class LocalResearch:
             self.path.parent.mkdir(mode=0o700, exist_ok=True)
         self._check_directory()
         self.identity = _reserve_database_path(self.path)
-        with self._connection(write=True) as db:
-            schema = db.execute(
-                "SELECT sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"
-            ).fetchall()
-            if (
-                db.execute("PRAGMA user_version").fetchone()[0]
-                or db.execute("PRAGMA application_id").fetchone()[0]
-            ):
-                raise ValueError("not a compatible Thinkroom local notebook")
-            if not schema:
-                db.execute(_SCHEMA)
-            elif len(schema) != 1 or schema[0][0] != _SCHEMA:
-                raise ValueError("not a compatible Thinkroom local notebook")
+        with self._connection(write=True, initialize=True):
+            pass
+
+    def ready(self) -> bool:
+        """Observe the same custody and format requirements as an actual read."""
+        try:
+            with self._connection():
+                return True
+        except (OSError, ValueError, sqlite3.Error):
+            return False
 
     def _check_directory(self) -> None:
         _assert_database_path_custody(self.path)
@@ -68,19 +66,50 @@ class LocalResearch:
         if parent.st_uid != os.geteuid() or parent.st_mode & 0o077:
             raise ValueError("local research requires a private directory (mode 0700)")
 
-    @contextmanager
-    def _connection(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
+    def _check_custody(self) -> None:
         self._check_directory()
         _assert_database_sidecar_custody(self.path)
         _assert_database_identity_token(self.path, self.identity)
-        with closing(sqlite3.connect(self.path)) as db, db:
+        if self.path.lstat().st_nlink != 1:
+            raise ValueError("database has multiple filesystem names")
+
+    @staticmethod
+    def _check_schema(db: sqlite3.Connection) -> None:
+        if (
+            db.execute("PRAGMA application_id").fetchone()[0] != _APPLICATION_ID
+            or db.execute("PRAGMA user_version").fetchone()[0] != 1
+        ):
+            raise ValueError("not a compatible Thinkroom local notebook")
+        schema = db.execute(
+            "SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 2"
+        ).fetchall()
+        if len(schema) != 1 or schema[0][0] != _SCHEMA:
+            raise ValueError("not a compatible Thinkroom local notebook")
+
+    @contextmanager
+    def _connection(
+        self, *, write: bool = False, initialize: bool = False
+    ) -> Iterator[sqlite3.Connection]:
+        self._check_custody()
+        # Never recreate a vanished file. Only a zero-byte reservation can be
+        # initialized, and only under the same writer lock as the schema check.
+        uri = self.path.as_uri() + "?mode=rw"
+        with closing(sqlite3.connect(uri, uri=True)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA trusted_schema = OFF")
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-            _assert_database_identity_token(self.path, self.identity)
+            self._check_custody()
+            if (
+                initialize
+                and not self.path.stat().st_size
+                and db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is None
+            ):
+                db.execute(_SCHEMA)
+                db.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
+                db.execute("PRAGMA user_version = 1")
+            self._check_schema(db)
             yield db
-            self._check_directory()
-            _assert_database_identity_token(self.path, self.identity)
+            self._check_custody()
 
     @staticmethod
     def _read(db: sqlite3.Connection, job_id: str) -> Room:

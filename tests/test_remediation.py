@@ -3706,14 +3706,28 @@ def test_nested_phase_payloads_are_typed_and_bounded():
 
 
 @pytest.mark.asyncio
-async def test_prime_cancellation_terminates_before_forced_kill(tmp_path):
+async def test_prime_cancellation_terminates_before_forced_kill(tmp_path, monkeypatch):
+    import signal
+
+    import thinkroom.backends as backends
+
+    stopping = asyncio.Event()
+    stopping_processes = []
+    terminate = backends._terminate_process
+
+    async def observe_stop(proc):
+        stopping_processes.append(proc)
+        stopping.set()
+        await terminate(proc)
+
+    monkeypatch.setattr(backends, "_terminate_process", observe_stop)
     marker = tmp_path / "signals.txt"
     executable = tmp_path / "ignore-term"
     executable.write_text(
         "#!/usr/bin/env python3\n"
-        "import signal,time\n"
-        f"signal.signal(signal.SIGTERM, lambda *_: open({str(marker)!r}, 'a').write('terminate\\n'))\n"
-        "print('\\n', flush=True)\n"
+        "import pathlib,signal,time\n"
+        f"signal.signal(signal.SIGTERM, lambda *_: pathlib.Path({str(marker)!r}).write_text('terminate'))\n"
+        "print('invalid JSON', flush=True)\n"
         "while True: time.sleep(1)\n"
     )
     executable.chmod(0o755)
@@ -3731,11 +3745,24 @@ async def test_prime_cancellation_terminates_before_forced_kill(tmp_path):
     )
     backend = PrimeAgentBackend(str(executable), "", "", "off", timeout=5)
     task = asyncio.create_task(backend.invoke(request))
-    await asyncio.sleep(0.5)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-    assert marker.read_text().startswith("terminate")
+    # The malformed response enters cleanup. A concurrent cancellation must
+    # not release the caller while the uncooperative child is still running.
+    try:
+        await asyncio.wait_for(stopping.wait(), timeout=5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, timeout=5)
+        assert stopping_processes[0].returncode == -signal.SIGKILL
+        assert marker.read_text().startswith("terminate")
+        assert backend.sample_transport_metrics() is None
+    finally:
+        for proc in stopping_processes:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 def test_skills_install_uses_the_exact_validated_source_bytes(tmp_path, monkeypatch):

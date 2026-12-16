@@ -45,7 +45,10 @@ range (start inclusive, end exclusive) and a SHA-256 digest of its UTF-8 bytes. 
 textual correspondence only. An agent cannot mark a claim independently verified. Inspect the
 claim, relationship, source and original verification status together. Unlinked and mismatching
 provider evidence must remain visible. Counts cover all persisted branch evidence, including
-items beyond the synthesis ledger's 50-item projection.
+items beyond the synthesis ledger's 50-item projection. The field `distinct_cited_texts`
+counts unique full source bodies with an exact citation. Two spans of one source, or two
+records with identical source text, count once. Indentation, line endings and trailing spaces
+are significant in a quote. Blank statements are invalid.
 
 ## A first call
 

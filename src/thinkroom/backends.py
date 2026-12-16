@@ -181,6 +181,21 @@ async def _terminate_process(proc: asyncio.subprocess.Process, grace: float = 1.
         await proc.wait()
 
 
+async def _close_rpc(
+    proc: asyncio.subprocess.Process, stderr_task: asyncio.Task[None] | None
+) -> None:
+    """Keep the grace period and child wait alive if the caller cancels during shutdown."""
+    try:
+        if proc.stdin is not None and not proc.stdin.is_closing():
+            proc.stdin.close()
+        await _terminate_process(proc)
+    finally:
+        if stderr_task is not None:
+            if not stderr_task.done():
+                stderr_task.cancel()
+            await asyncio.gather(stderr_task, return_exceptions=True)
+
+
 class OpenAIBackend:
     name = "openai"
 
@@ -649,6 +664,7 @@ class PrimeAgentBackend:
 
         proc: asyncio.subprocess.Process | None = None
         stderr_task: asyncio.Task[None] | None = None
+        cleanup: asyncio.Task[None] | None = None
         session_dir = tempfile.TemporaryDirectory(prefix="thinkroom-prime-rpc-")
         try:
             argv = [
@@ -1215,14 +1231,11 @@ class PrimeAgentBackend:
                     return result
 
             async def run_rpc_and_settle() -> dict[str, Any]:
+                nonlocal cleanup
                 try:
                     result = await run_rpc()
-                    if not rpc_stdin.is_closing():
-                        rpc_stdin.close()
-                    await _terminate_process(rpc_proc)
-                    if not stderr_task.done():
-                        stderr_task.cancel()
-                    await asyncio.gather(stderr_task, return_exceptions=True)
+                    cleanup = asyncio.create_task(_close_rpc(rpc_proc, stderr_task))
+                    await asyncio.shield(cleanup)
                     return BackendResult(result, transport_metrics=transport_metrics())
                 except BackendError as exc:
                     raise BackendError(
@@ -1241,16 +1254,24 @@ class PrimeAgentBackend:
                     transport_metrics=transport_metrics(),
                 ) from exc
         finally:
-            if proc is not None:
-                if proc.stdin is not None and not proc.stdin.is_closing():
-                    proc.stdin.close()
-                await _terminate_process(proc)
-            if stderr_task is not None:
-                if not stderr_task.done():
-                    stderr_task.cancel()
-                await asyncio.gather(stderr_task, return_exceptions=True)
-            session_dir.cleanup()
-            self._transport_sample = None
+            try:
+                if proc is not None:
+                    # Await one shutdown on success, error or cancellation. Even a
+                    # second cancellation must not strand a child or an open pipe.
+                    if cleanup is None:
+                        cleanup = asyncio.create_task(_close_rpc(proc, stderr_task))
+                    interrupted = False
+                    while not cleanup.done():
+                        try:
+                            await asyncio.shield(cleanup)
+                        except asyncio.CancelledError:
+                            interrupted = True
+                    cleanup.result()
+                    if interrupted:
+                        raise asyncio.CancelledError
+            finally:
+                session_dir.cleanup()
+                self._transport_sample = None
 
     def sample_transport_metrics(self) -> BackendTransportMetrics | None:
         sample = getattr(self, "_transport_sample", None)

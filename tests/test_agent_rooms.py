@@ -373,3 +373,147 @@ def test_agent_can_follow_next_read_and_page_large_material_without_gaps(tmp_pat
     assert "".join(parts) == "x" * 80000
     finish(client, job)
     assert "shared_source" in client.brief(job)["warnings"]
+
+
+def test_exact_quotes_preserve_indentation_offsets_and_replay_identity(tmp_path):
+    quote = "    return True\n"
+    source = Source(id="run", text="if valid:\n" + quote)
+    client, job = study(tmp_path, sources=[source])
+
+    def code(text):
+        return report(
+            findings=[
+                dict(
+                    claim="Only when valid", evidence=text, relationship="supports", source_id="run"
+                )
+            ]
+        )
+
+    with pytest.raises(ValidationError):
+        code(" \t\n")
+    with pytest.raises(RoomError, match="CITATION_MISMATCH"):
+        client.branch(job, "b1", code("\treturn True\n"))
+    client.branch(job, "b1", code(quote))
+    with pytest.raises(RoomError, match="RESULT_CONFLICT"):
+        client.branch(job, "b1", code(quote.strip()))
+    client.branch(job, "b2", code(quote))
+    client.critique(job, review())
+    client.decide(job, decision())
+    entry = LocalResearch(tmp_path).inspect(job, "evidence", "b1", "e1")["items"][0]
+    assert entry["statement"] == quote
+    assert entry["citation"]["start"] == len("if valid:\n")
+    assert entry["citation"]["end"] == len(source.text)
+
+
+def test_live_notebook_checks_for_a_second_name_on_reads_and_writes(tmp_path):
+    from thinkroom.agent_tools import catalog
+
+    store, job = study(tmp_path)
+    status = catalog(store)["thinkroom_capabilities"]
+    duplicate = tmp_path / "another-name"
+    duplicate.hardlink_to(store.path)
+    try:
+        with pytest.raises(ValueError):
+            store.brief(job)
+        with pytest.raises(ValueError):
+            store.branch(job, "b1", report())
+        with pytest.raises(ValueError):
+            LocalResearch(tmp_path)
+        assert status.invoke({}, local=True)["ready"] is False
+    finally:
+        duplicate.unlink()
+    assert status.invoke({}, local=True)["ready"] is True
+    assert LocalResearch(tmp_path).brief(job)["pending"] == ["b1", "b2"]
+
+
+async def test_two_local_callers_share_one_creation_and_replay_on_restart(tmp_path):
+    import asyncio
+    import sys
+
+    directory = tmp_path / "new-notebook"
+    code = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from thinkroom.local import LocalResearch\n"
+        "print('ready', flush=True)\n"
+        "sys.stdin.readline()\n"
+        "client = LocalResearch(Path(sys.argv[1]))\n"
+        "print(client.research(sys.argv[2], idempotency_key='once')['job_id'])\n"
+    )
+    callers = []
+    try:
+        async with asyncio.timeout(30):
+            for _ in range(2):
+                callers.append(
+                    await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-c",
+                        code,
+                        str(directory),
+                        QUESTION,
+                        stdin=asyncio.subprocess.PIPE,
+                        stdout=asyncio.subprocess.PIPE,
+                    )
+                )
+            for caller in callers:
+                assert await caller.stdout.readline() == b"ready\n"
+            results = await asyncio.gather(*(p.communicate(b"\n") for p in callers))
+            ids = [out.decode().strip() for out, _ in results]
+            assert all(p.returncode == 0 for p in callers)
+    finally:
+        for caller in callers:
+            if caller.returncode is None:
+                caller.kill()
+                await caller.wait()
+    fresh = LocalResearch(directory)
+    job = fresh.research(QUESTION, idempotency_key="once")["job_id"]
+    assert ids == [job, job]
+    assert [item["job_id"] for item in fresh.list()["items"]] == [job]
+
+
+@pytest.mark.parametrize("change", ["PRAGMA user_version=57", "CREATE TABLE added (v TEXT)"])
+def test_in_place_schema_change_stops_existing_notebook_clients(tmp_path, change):
+    import sqlite3
+
+    from thinkroom.agent_tools import catalog
+
+    client, job = study(tmp_path)
+    other = sqlite3.connect(client.path)
+    try:
+        other.execute(change)
+        other.commit()
+    finally:
+        other.close()
+    before = client.path.read_bytes()
+    with pytest.raises(ValueError, match="compatible"):
+        client.research(QUESTION)
+    with pytest.raises(ValueError, match="compatible"):
+        client.branch(job, "b1", report())
+    with pytest.raises(ValueError, match="compatible"):
+        client.list()
+    with pytest.raises(ValueError, match="compatible"):
+        LocalResearch(tmp_path)
+    assert catalog(client)["thinkroom_capabilities"].invoke({}, local=True)["ready"] is False
+    assert client.path.read_bytes() == before
+
+
+def test_distinct_cited_texts_counts_unique_source_bodies_not_spans_or_labels(tmp_path):
+    client, job = study(tmp_path, sources=[Source(**SOURCE), Source(id="copy", text=TEXT)])
+    client.branch(job, "b1", report())
+    snapshot = client.branch(
+        job,
+        "b2",
+        report(
+            findings=[
+                dict(
+                    claim="Retry count",
+                    evidence="Only two retries.",
+                    relationship="supports",
+                    source_id="copy",
+                )
+            ]
+        ),
+    )
+    counts = snapshot["evidence"]
+    assert counts["exact"] == 2 and counts["distinct_cited_texts"] == 1
+    assert counts["uncited_source_ids"] == []

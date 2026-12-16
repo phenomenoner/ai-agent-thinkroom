@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from pydantic import Field, ValidationError
@@ -33,6 +33,7 @@ from .schemas import (
     SynthesisOutputV1,
     TerminalErrorV1,
     TransitionRecordV1,
+    VerbatimText,
 )
 from .schemas import (
     Critique as Critique,
@@ -47,7 +48,7 @@ class RoomError(ValueError):
 
 class Finding(StrictModel):
     claim: str = Field(min_length=1, max_length=2000)
-    evidence: str = Field(min_length=1, max_length=2000)
+    evidence: Annotated[VerbatimText, Field(max_length=2000)]
     relationship: Literal["supports", "contradicts"]
     source_id: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_-]{0,63}$")
 

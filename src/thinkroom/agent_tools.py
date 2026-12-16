@@ -105,7 +105,9 @@ def catalog(client: ThinkroomClient | LocalResearch) -> dict[str, AgentTool]:
         "thinkroom_capabilities": AgentTool(
             "Check mode, readiness and limits before research. Scripted results are demonstrations.",
             StrictModel,
-            client.capabilities if isinstance(client, ThinkroomClient) else local_capabilities,
+            client.capabilities
+            if isinstance(client, ThinkroomClient)
+            else lambda: local_capabilities(client),
             read_only=True,
         ),
         "thinkroom_research": AgentTool(
@@ -183,10 +185,10 @@ def catalog(client: ThinkroomClient | LocalResearch) -> dict[str, AgentTool]:
     return tools
 
 
-def local_capabilities() -> Row:
+def local_capabilities(client: LocalResearch) -> Row:
     return {
         "mode": "local",
-        "ready": True,
+        "ready": client.ready(),
         "version": __version__,
         "provider_requests": False,
         "authorship": "caller_supplied",

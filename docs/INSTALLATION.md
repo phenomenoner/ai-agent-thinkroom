@@ -12,7 +12,7 @@ The notebook persists after the agent exits. It does not listen on a port or sta
 ```bash
 uv sync --locked --all-extras --dev
 uv run thinkroom verify agent
-codex mcp add thinkroom-local -- "$PWD/.venv/bin/thinkroom" mcp --local "$HOME/.thinkroom-local"
+codex mcp add thinkroom_local -- "$PWD/.venv/bin/thinkroom" mcp --local "$HOME/.thinkroom-local"
 ```
 
 With a wheel installation, use the installed executable's absolute path. For other hosts configure

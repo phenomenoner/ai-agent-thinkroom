@@ -12,6 +12,8 @@ All notable changes to Thinkroom are documented here.
   with additional records. Exact matches remain distinct from independent verification.
 - Verify the installed agent workflow using a temporary two-round MCP example. Managed Skills
   upgrades recognize the exact previous 0.2.6 bundle in addition to older supported receipts.
+- Record new provider calls under the domain's v2 prompt revision. Preserve earlier audit
+  entries. Drain the Prime subprocess before returning cancellation during RPC cleanup.
 - Preserve request fingerprints for existing jobs. Validation errors omit request bodies.
   The locked runtime is unchanged. The package now requires Pydantic 2.12 or newer and MCP
   1.29.1 or newer within the 1.x series.

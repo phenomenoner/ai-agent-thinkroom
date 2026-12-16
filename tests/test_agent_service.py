@@ -270,3 +270,53 @@ async def test_provider_citations_preserve_mismatches_and_unsupported_verificati
     assert result["evidence"]["verified"] == 0 and "citation_problem" in result["warnings"]
     evidence = (await client.get(url + "/inspect?section=evidence")).json()
     assert all(item["verification_warning"] for item in evidence["items"])
+
+
+def test_embedded_creation_cannot_assert_a_fictitious_predecessor(tmp_path):
+    from pydantic import ValidationError
+
+    from thinkroom.sdk import Thinkroom
+
+    db = tmp_path / "unused.db"
+    settings = Settings.from_env(database_url=f"sqlite+aiosqlite:///{db}", backend="scripted")
+    with pytest.raises(ValidationError):
+        Thinkroom(settings=settings).research(QUESTION, parent_job_id="invented")
+    assert not db.exists()
+
+
+@pytest.mark.parametrize("domain", ["generic", "coding", "trading"])
+async def test_physical_calls_identify_the_provider_instruction_revision(desk, domain):
+    client, backend = desk
+    url = (
+        await client.post("/api/v1/research", json={"question": QUESTION, "domain": domain})
+    ).json()["url"]
+    assert (await client.get(url + "/brief?wait_seconds=5")).json()["state"] == "succeeded"
+    assert {request.prompt_version for request in backend.calls} == {f"{domain}-v2"}
+
+
+async def test_provider_quote_whitespace_survives_in_branch_and_ledger(desk, monkeypatch):
+    client, backend = desk
+    original = backend.invoke
+    quote = "\tprint(value)\n"
+    source = {"id": "trace", "text": "if ready:\n" + quote}
+
+    async def cite(request):
+        data = await original(request)
+        if request.phase == "rollout":
+            e = data["supporting_evidence"][0]
+            e.update(
+                source_reference="source:trace",
+                statement=quote if request.branch_id.endswith("1") else "  print(value)\n",
+            )
+        return data
+
+    monkeypatch.setattr(backend, "invoke", cite)
+    url = (
+        await client.post(
+            "/api/v1/research", json={"question": QUESTION, "branch_count": 2, "sources": [source]}
+        )
+    ).json()["url"]
+    result = (await client.get(url + "/brief?wait_seconds=5")).json()
+    assert result["evidence"]["exact"] == result["evidence"]["mismatch"] == 1
+    detail = (await client.get(url)).json()
+    assert quote in [e["statement"] for e in detail["synthesis"]["evidence_ledger"]]

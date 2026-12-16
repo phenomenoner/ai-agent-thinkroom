@@ -8,7 +8,14 @@ Use a dedicated native filesystem directory. Keep the database and any journal f
 source control. Data includes source excerpts and submitted analyses in plaintext.
 There is no automatic expiration or remote synchronization. Reserve this mode for a single
 trusted owner. To retain or retire a notebook, first stop all clients using the directory.
-Closing the client neither cancels work nor continues it in the background.
+Closing the client pauses the workflow until the next caller resumes it.
+
+A zero-byte reservation can be initialized after an interrupted first open. A populated
+file must identify itself as a Thinkroom notebook and match the expected schema. Each
+transaction rechecks file custody and database format. A connected host can call
+`thinkroom_capabilities` to detect loss of access. If the notebook becomes unavailable,
+stop sending writes, check directory permissions and file ownership, and reconnect to the
+intended notebook. Do not substitute an empty directory when resuming a job.
 
 The provider service has its own database and retention policy. Do not point a service at a
 notebook. Existing service requests without new fields retain their previous fingerprint.
