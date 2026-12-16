@@ -20,8 +20,19 @@ def _wal_checksum(data: bytes, order: str, state: tuple[int, int]) -> tuple[int,
     return first, second
 
 
+def _older_generation(current: bytes, salt: bytes, previous: bytes, age: int) -> int:
+    """Check a transition to the unused part of a recycled WAL (SQLite format §4.4)."""
+    # Each reset increments salt-1 modulo 2**32 and randomizes salt-2.
+    # A longer write can overwrite an entire generation. The checkpoint
+    # counter is local to the writer, so it cannot bound the age of a suffix.
+    distance = (int.from_bytes(current[:4], "big") - int.from_bytes(salt[:4], "big")) & 0xFFFFFFFF
+    if not age < distance < 2**31 or salt[4:] == previous[4:]:
+        raise ValueError(_INVALID)
+    return distance
+
+
 def _last_wal_commit(wal: Path, page_size: int) -> int:
-    """Validate the chain, including the unfinished tail that SQLite can silently ignore."""
+    """Validate the current chain, including its uncommitted frames, before recovery."""
     with wal.open("rb") as stream:
         header = stream.read(32)
         if not header:
@@ -39,19 +50,29 @@ def _last_wal_commit(wal: Path, page_size: int) -> int:
         frames, extra = divmod(wal.stat().st_size - len(header), stride)
         if extra:
             raise ValueError(_INVALID)
-        committed = 0
+        current = salt = header[16:24]
+        age = committed = 0
         for index in range(1, frames + 1):
             frame = stream.read(24)
-            if len(frame) != 24 or frame[8:16] != header[16:24]:
-                raise ValueError(_INVALID)
-            if int.from_bytes(frame[4:8], "big"):
-                committed = index
             body = stream.read(size)
-            if len(body) != size:
+            if len(frame) != 24 or len(body) != size:
                 raise ValueError(_INVALID)
-            state = _wal_checksum(frame[:8] + body, order, state)
-            if state != struct.unpack_from(">II", frame, 16):
+            stored = struct.unpack_from(">II", frame, 16)
+            expected = _wal_checksum(frame[:8] + body, order, state)
+            if frame[8:16] != salt:
+                # Salts are outside the checksum. A frame still on the same
+                # checksum chain with changed salts could hide a real commit.
+                if index == 1 or not any(header[12:16]) or expected == stored:
+                    raise ValueError(_INVALID)
+                age = _older_generation(current, frame[8:16], salt, age)
+                salt = frame[8:16]
+            elif expected != stored:
                 raise ValueError(_INVALID)
+            # The old chain's prefix has been overwritten. Resume checking
+            # from its first surviving frame, never counting old commits.
+            state = stored
+            if age == 0 and int.from_bytes(frame[4:8], "big"):
+                committed = index
         return committed
 
 

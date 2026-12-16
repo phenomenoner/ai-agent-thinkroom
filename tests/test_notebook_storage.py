@@ -183,6 +183,73 @@ def leave_committed_wal(path: Path):
     return wal
 
 
+def leave_recycled_wal(path: Path, generations: int) -> Path:
+    statements = ["PRAGMA journal_mode=WAL;", "PRAGMA wal_autocheckpoint=0;"]
+    for n in range(generations, 0, -1):
+        statements.extend(
+            f"UPDATE rooms SET idempotency_key='cycle-{n}-{i}';" for i in range(4 * n)
+        )
+        statements.append("PRAGMA wal_checkpoint(RESTART);")
+    statements.append("UPDATE rooms SET idempotency_key='acknowledged';")
+    crash_writer(path, "".join(statements))
+    wal = Path(f"{path}-wal")
+    data = wal.read_bytes()
+    stride = 24 + int.from_bytes(data[8:12], "big")
+    salts = [data[i + 8 : i + 16] for i in range(32, len(data), stride)]
+    assert salts[0] == data[16:24] and len(set(salts)) == generations + 1
+    assert salts[-1] != salts[0]
+    return wal
+
+
+@pytest.mark.parametrize("generations", [1, 3])
+def test_recycled_wal_keeps_committed_work_after_restart(tmp_path, generations):
+    client = LocalResearch(tmp_path)
+    job = client.research(QUESTION, idempotency_key="initial")["job_id"]
+    leave_recycled_wal(client.path, generations)
+    before = snapshot(tmp_path)
+    assert client.ready()
+    assert client.brief(job)["job_id"] == job
+    assert LocalResearch(tmp_path).brief(job)["job_id"] == job
+    assert snapshot(tmp_path) == before
+    assert client.research(QUESTION, idempotency_key="acknowledged")["job_id"] == job
+    assert LocalResearch(tmp_path).brief(job)["job_id"] == job
+
+
+@pytest.mark.parametrize("damage", ["salt", "payload", "marker", "reentry", "unknown"])
+def test_recycled_wal_refuses_ambiguous_commit_or_suffix(tmp_path, damage):
+    client = LocalResearch(tmp_path)
+    job = client.research(QUESTION, idempotency_key="initial")["job_id"]
+    wal = leave_recycled_wal(client.path, 1)
+    data = bytearray(wal.read_bytes())
+    stride = int.from_bytes(data[8:12], "big") + 24
+    tail = next(i for i in range(32, len(data), stride) if data[i + 8 : i + 16] != data[16:24])
+    commit = tail - stride
+    assert any(data[commit + 4 : commit + 8])
+    if damage == "salt":
+        # The frame checksum excludes the salt. Do not hide a commit by
+        # changing just that field to look like an already checkpointed page.
+        data[commit + 8 : commit + 16] = data[tail + 8 : tail + 16]
+    elif damage == "payload":
+        data[commit + 24] ^= 1
+    elif damage == "marker":
+        data[commit + 4 : commit + 8] = bytes(4)
+    elif damage == "reentry":
+        data[-stride + 8 : -stride + 16] = data[16:24]
+    else:
+        data[commit + 12] ^= 1
+    wal.write_bytes(data)
+    before = snapshot(tmp_path)
+    assert not client.ready()
+    for op in (
+        lambda: client.brief(job),
+        lambda: LocalResearch(tmp_path),
+        lambda: client.cancel(job),
+    ):
+        with pytest.raises(ValueError):
+            op()
+        assert snapshot(tmp_path) == before
+
+
 def leave_rollback(path: Path):
     crash_writer(
         path,
