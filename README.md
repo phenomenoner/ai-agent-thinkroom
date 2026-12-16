@@ -8,7 +8,7 @@ Thinkroom gives Codex and other agents a place to investigate a decision, challe
 
 ## Start with your agent
 
-The 0.3 source candidate supports two ways to work. Pick one for the current question.
+Thinkroom 0.3.0 supports two workflows. Choose who will do the analysis before opening a question.
 
 | Who does the analysis? | MCP command | What persists |
 | --- | --- | --- |
@@ -291,15 +291,17 @@ Reusing the same key with a different request fails with `IDEMPOTENCY_CONFLICT`.
 
 ## Installing a published release
 
-The source version shown below is an unreleased candidate. Use matching assets from an actual release for a production install.
-
-For the release-authorized production path, download the wheel, `requirements-production.txt`, `uv.lock`, and `verify_locked_runtime.py` from the **same GitHub Release**. Install the exact locked dependency closure before installing the wheel without dependency resolution:
+Download the wheel, `requirements-production.txt`, `uv.lock`, and `verify_locked_runtime.py` from the same [Thinkroom v0.3.0 release](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.3.0). The accompanying `SHA256SUMS` lists the hashes of all five files, including the source archive. Install the locked dependencies first, then install the wheel with dependency resolution disabled.
 
 ```bash
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
 uv pip install --python .venv/bin/python --no-deps thinkroom-0.3.0-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest runtime-lock-manifest.json
+.venv/bin/python verify_locked_runtime.py uv.lock --manifest runtime-lock-manifest.json
+.venv/bin/thinkroom verify package
+.venv/bin/thinkroom verify agent
+.venv/bin/thinkroom verify process
 ```
 
 An ordinary dependency-resolving wheel install is convenient for evaluation, but it is not the locked production closure. The release-authorized deployment is the installed Python package running as a native POSIX process on Linux, or inside WSL on Windows.

@@ -4,6 +4,7 @@ import ast
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -245,7 +246,7 @@ def test_native_process_is_the_release_authority_and_docker_is_operator_owned():
 def test_windows_docker_smoke_has_no_machine_local_context_default():
     script = (ROOT / "scripts" / "smoke_docker.ps1").read_text()
     assert "[Parameter(Mandatory = $true)][string]$Context" in script
-    assert "D:\\Warehouse" not in script
+    assert not re.search(r"(?i)(?<![a-z0-9])[a-z]:[\\/]", script)
 
 
 def test_public_package_declares_mit_license_repository_and_localization():

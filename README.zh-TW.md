@@ -8,7 +8,7 @@ Thinkroom 讓 Codex 和其他 Agent 能把一個決策分開研究，記下證�
 
 ## 先讓 Agent 接手一個問題
 
-0.3 版目前是原始碼候選版。兩種模式各自保存研究紀錄。
+Thinkroom 0.3.0 提供兩種工作方式。兩種模式各自保存研究紀錄。
 
 | 誰來做分析 | MCP 啟動方式 | 資料放在哪裡 |
 | --- | --- | --- |
@@ -300,15 +300,17 @@ working/session directory 會在 process 完整 settle 後清除。
 
 ## 安裝已發布的版本
 
-下方指令的版本號對應尚未發布的原始碼候選版。正式安裝請採用同一次發行提供的完整檔案。
-
-正式安裝時，wheel、`requirements-production.txt`、`uv.lock` 與 `verify_locked_runtime.py` 必須來自**同一個 GitHub Release**。先安裝精確鎖定的 dependency closure，再以不解析相依套件的方式安裝 wheel：
+從同一個 [Thinkroom v0.3.0 發布頁面](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.3.0) 取得 wheel、`requirements-production.txt`、`uv.lock` 和 `verify_locked_runtime.py`。`SHA256SUMS` 列出這四個檔案及原始碼壓縮檔的雜湊值。請先安裝鎖定版本的相依套件，再用 `--no-deps` 安裝 wheel。
 
 ```bash
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
 uv pip install --python .venv/bin/python --no-deps thinkroom-0.3.0-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest runtime-lock-manifest.json
+.venv/bin/python verify_locked_runtime.py uv.lock --manifest runtime-lock-manifest.json
+.venv/bin/thinkroom verify package
+.venv/bin/thinkroom verify agent
+.venv/bin/thinkroom verify process
 ```
 
 一般會自動解析相依套件的 wheel 安裝方式適合評估，但不屬於 locked production closure。經 release 授權的部署方式，是讓已安裝的 Python package 以 native POSIX process 在 Linux 執行；Windows 則在 WSL 內執行。

@@ -2,7 +2,7 @@
 
 All notable changes to Thinkroom are documented here.
 
-## 0.3.0 (unreleased)
+## 0.3.0 — 2026-12-17
 
 - Run a caller-operated research notebook over stdio MCP or JSON on stdin. Resume after a host
   restart, inspect assignments, commit branch reports, compare disagreement and cite a decision.
@@ -14,6 +14,9 @@ All notable changes to Thinkroom are documented here.
   upgrades recognize the exact previous 0.2.6 bundle in addition to older supported receipts.
 - Record new provider calls under the domain's v2 prompt revision. Preserve earlier audit
   entries. Drain the Prime subprocess before returning cancellation during RPC cleanup.
+- Support explicit Prime RLM child creation and retain bounded runtime diagnostics.
+- Discover tools with `thinkroom local` or `thinkroom local submit-branch --schema` without
+  creating a notebook. Both hyphens and underscores work in local CLI verbs.
 - Preserve request fingerprints for existing jobs. Validation errors omit request bodies.
   The locked runtime is unchanged. The package now requires Pydantic 2.12 or newer and MCP
   1.29.1 or newer within the 1.x series.
