@@ -2,6 +2,12 @@
 
 All notable changes to Thinkroom are documented here.
 
+## 0.4.1 - Unreleased
+
+- Agents can discover a comparison by task name, even in hosts that omit Skill descriptions. The instructions distinguish when to compare competing explanations, check a single fact, resume an existing decision or proceed directly.
+- Local MCP discovery gives agents a read-only starting point. The installer accepts an unmodified 0.4.0 receipt and preserves the explicit `thinkroom-trigger` entry. Installation itself stays explicit.
+- Added [selection scenarios](docs/agent-workflows.md#test-selection-without-naming-the-tool) covering useful comparisons, unnecessary calls, storage restrictions and follow-ups. Actual selection depends on the host and model.
+
 ## 0.4.0 - 2026-12-19
 
 - The installed CLI and MCP server run locally. No provider, listener, hosted queue or project workspace is needed. The old HTTP API, provider adapters and network SDK stay with v0.3.0. Use separate environments for them.

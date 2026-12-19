@@ -137,8 +137,10 @@ def run_stdio(directory: Path) -> None:
         serve_catalog(
             tools,
             invoke_tool,
-            "Local-only. The caller supplies hypotheses, evidence, criticism and final choice. "
-            "Use a decision frame when possible. Do not claim independent authorship. ",
+            "Compare consequential options or rival causes when evidence could change the action. "
+            "Start with thinkroom_capabilities. Skip routine tasks and one-check answers. "
+            "Local only. Respect storage limits. The caller supplies hypotheses, evidence, criticism "
+            "and the final choice. Prefer a decision frame. Do not claim independent authorship. ",
             local=True,
         )
     )

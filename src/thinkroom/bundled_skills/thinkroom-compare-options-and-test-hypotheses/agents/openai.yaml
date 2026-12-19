@@ -1,0 +1,6 @@
+interface:
+  display_name: "Thinkroom · Compare options"
+  short_description: "Weigh tradeoffs and test competing explanations"
+  default_prompt: "Use $thinkroom-compare-options-and-test-hypotheses to recommend an action and identify what evidence would change it."
+policy:
+  allow_implicit_invocation: true

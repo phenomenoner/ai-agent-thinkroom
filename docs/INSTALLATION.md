@@ -4,13 +4,13 @@ Use one trusted Linux user or a WSL distribution, Python 3.12+ and uv. The Windo
 
 ## Install a release
 
-Download the [six matching assets](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.0) into a new private directory. The archive and checksums are included. Verify the release identity separately before trusting any verifier.
+For the 0.4.1 commands below, use a build of 0.4.1 or download the [six matching assets](https://github.com/phenomenoner/ai-agent-thinkroom/releases) into a new private directory. The archive and checksums are included. Verify the release identity separately before trusting any verifier.
 
 ```bash
 sha256sum -c SHA256SUMS
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
-uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.0-py3-none-any.whl
+uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.1-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest installed.json
 .venv/bin/python verify_locked_runtime.py uv.lock --manifest installed.json
 . .venv/bin/activate
@@ -43,11 +43,38 @@ args = ["-d", "Ubuntu-24.04", "--exec", "/home/example/thinkroom/.venv/bin/think
 startup_timeout_sec = 60
 ```
 
-Restart the affected server in the [host's MCP settings](https://developers.openai.com/codex/mcp/). Check a fresh conversation if it still shows a cached inventory. Confirm `thinkroom_capabilities` reports version 0.4.0, local mode, readiness, decision frames and no provider requests. Look for ten tools, including submit, critique and decide. Reopen the desktop application only if a fresh connection is still stale.
+Restart the affected server in the [host's MCP settings](https://developers.openai.com/codex/mcp/). Check a fresh conversation if it still shows a cached inventory. Confirm `thinkroom_capabilities` reports version 0.4.1, local mode, readiness, decision frames and no provider requests. Look for ten tools, including submit, critique and decide. Reopen the desktop application only if a fresh connection is still stale.
 
 ## Skills
 
-On a Linux host run `thinkroom skills status --profile codex`, then `thinkroom skills install --profile codex` for the managed user directory. The Codex profile uses `~/.agents/skills`. Choose `--profile hermes` for a Hermes profile or `--target /absolute/skills/root` instead of a profile. The secure Linux installer checks receipts and file identity before replacing known versions. Preserve local customizations. Uninstall only the matching managed files with `thinkroom skills uninstall` and the same selector. An installation inside WSL does not install Skills into a Windows desktop profile. On a separate host, review and copy the three directories under [bundled_skills](../src/thinkroom/bundled_skills) into its own approved Skill location, keeping backups and avoiding duplicate providers.
+MCP registration exposes tools. Skill installation gives an agent the decision policy. The host chooses which Skills to load. There is no background listener, forced activation or automatic permission to store data.
+
+On Linux, check the target before installing. Use the CLI from the release you intend to install.
+
+```bash
+thinkroom skills status --profile codex
+thinkroom skills install --profile codex
+thinkroom skills status --profile codex
+```
+
+The Codex profile uses `~/.agents/skills`. Choose `--profile hermes` for a Hermes profile or `--target /absolute/skills/root` instead of a profile. The installer updates recognized, unmodified versions including 0.4.0. Preserve custom changes if status reports `DIVERGED`. A successful install reports `EXACT` on the next status check. Uninstall with `thinkroom skills uninstall` and the same selector. Keep the new installer available for removal before restoring an older bundle and its receipt.
+
+For the Windows Codex app with a WSL runtime, install the Skills on Windows too. Copy the four directories in the matching [bundle](../src/thinkroom/bundled_skills) into a single Skill root the agent can read. Keep backups and preserve local edits. Avoid duplicate copies across roots. The Linux installer manages its own root only.
+
+| Codex Skill | Selection |
+| --- | --- |
+| `thinkroom-compare-options-and-test-hypotheses` | Can be selected for a consequential choice with competing predictions. |
+| `thinkroom-operate` | Can run a selected comparison or pick up a previous decision. |
+| `thinkroom-trigger` | Explicit compatibility entry for older prompts. |
+| `thinkroom-install` | Explicit setup and maintenance only. |
+
+[Codex can present only Skill names and locations](https://learn.chatgpt.com/docs/build-skills). In a new conversation, check the name of the comparison Skill and the local server's capabilities. With a recent Codex CLI, `codex debug prompt-input` can show the initial list without running inference. Inspect the relevant entries locally since a full prompt can contain private context. An enabled entry in a picker alone does not establish automatic use.
+
+For agents that do not load Skills, an owner can put this instruction in the appropriate project policy. Check for older rules that require a remote research service before enabling the local workflow.
+
+> When a consequential decision has competing explanations or options and evidence could change the action, proactively compare them using local Thinkroom. Reassess when new evidence changes the task. Check one decisive fact first when possible. Skip routine work. Require local readiness and authority to store inputs. Resume a known decision before opening another. If unavailable, explain the limitation and compare directly.
+
+[Try an unprompted selection check](agent-workflows.md#test-selection-without-naming-the-tool) before drawing conclusions about your agent.
 
 ## Upgrade and recover
 

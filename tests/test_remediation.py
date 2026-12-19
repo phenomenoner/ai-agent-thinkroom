@@ -3458,7 +3458,12 @@ def test_bundled_skills_include_codex_app_metadata():
     bundle = Path(__file__).parents[1] / "src" / "thinkroom" / "bundled_skills"
     manifest = json.loads((bundle / "manifest.json").read_text())
     paths = {entry["path"] for entry in manifest["entries"]}
-    for skill in ("thinkroom-install", "thinkroom-operate", "thinkroom-trigger"):
+    for skill in (
+        "thinkroom-install",
+        "thinkroom-operate",
+        "thinkroom-trigger",
+        "thinkroom-compare-options-and-test-hypotheses",
+    ):
         metadata_path = f"{skill}/agents/openai.yaml"
         assert metadata_path in paths
         metadata = (bundle / metadata_path).read_text()
@@ -5445,6 +5450,17 @@ _PREPROFILE_CRLF_FILES = {
     "thinkroom-trigger/SKILL.md": "2630f95045e2aab2831d7c7982b4072544016714db4b10727e21f380593b5728",
 }
 _PROFILED_RECEIPTS = {
+    "0.4.0": {
+        "manifest_sha256": "93cb2ea6971d86e5590a3a7eebf86799ae1317aa6df4f03e1d66c99bd95e6b5f",
+        "files": {
+            "thinkroom-install/SKILL.md": "f3df840eedeb7f35953b2d57b674c4615df83328d4d4a8b029976e86aa814c37",
+            "thinkroom-install/agents/openai.yaml": "f8e4e48ed350ffe45715b61599e066352fd39c8d3ab04f671db80210aba400b2",
+            "thinkroom-operate/SKILL.md": "0dc7e51a98ba65046b6047cfcb30b7cfe87543e23f7fd8664d7a8cea3620af57",
+            "thinkroom-operate/agents/openai.yaml": "0ac5a5acb8f37605692721f87b1688de5494601c0dd0a1b9346cc8a480ca7823",
+            "thinkroom-trigger/SKILL.md": "9282e2965c20d1bad119d9e2f74db3d5aa0139a751289fd82b7a71cb6187d156",
+            "thinkroom-trigger/agents/openai.yaml": "e2e2f1db29df78feb7941c729d26bb53dfd3c1fdf5c24d02c34b65c4ee8e8c3e",
+        },
+    },
     "0.2.6": {
         "manifest_sha256": "e09907102ad5a2275d03af3364b9b49eff304f1645378ad0ec5d992ccc548b4a",
         "files": {
@@ -5560,12 +5576,38 @@ def _seed_preprofile_skills(target: Path, *, crlf: bool = False) -> None:
 
 def _seed_profiled_skills(target: Path, version: str) -> None:
     historical = _PROFILED_RECEIPTS[version]
-    bundle = Path(__file__).parents[1] / "src/thinkroom/bundled_skills"
-    manifest = json.loads((bundle / "manifest.json").read_text())
-    payloads = {
-        entry["path"]: (bundle / entry["path"]).read_bytes() for entry in manifest["entries"]
-    }
-    # Generate pre-0.2.6 historical cases from their frozen predecessor, never the current prose.
+    # Historical metadata must come from the release being upgraded.
+    fixture = Path(__file__).parent / "fixtures" / "skills-v040"
+    payloads = {path: (fixture / (path + ".txt")).read_bytes() for path in historical["files"]}
+    if version != "0.4.0":
+        _apply_legacy_skill_text(payloads, version)
+    expected_files = historical["files"]
+    assert {
+        relative: hashlib.sha256(data).hexdigest() for relative, data in payloads.items()
+    } == expected_files
+    for relative, data in payloads.items():
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(data)
+    receipt = target / ".thinkroom/skills-receipt-v1.json"
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    receipt.write_text(
+        json.dumps(
+            {
+                "receipt_version": "1",
+                "bundle_version": version,
+                "manifest_sha256": historical["manifest_sha256"],
+                "files": [
+                    {"path": path, "sha256": digest} for path, digest in expected_files.items()
+                ],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+
+
+def _apply_legacy_skill_text(payloads: dict[str, bytes], version: str) -> None:
     for name in ("thinkroom-install", "thinkroom-operate", "thinkroom-trigger"):
         payloads[name + "/SKILL.md"] = (
             Path(__file__).parent / "fixtures" / f"{name}-v026.txt"
@@ -5625,33 +5667,9 @@ def _seed_profiled_skills(target: Path, version: str) -> None:
         payloads["thinkroom-operate/SKILL.md"] = payloads["thinkroom-operate/SKILL.md"].replace(
             operate_addition.encode(), b""
         )
-    expected_files = historical["files"]
-    assert {
-        relative: hashlib.sha256(data).hexdigest() for relative, data in payloads.items()
-    } == expected_files
-    for relative, data in payloads.items():
-        destination = target / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(data)
-    receipt = target / ".thinkroom/skills-receipt-v1.json"
-    receipt.parent.mkdir(parents=True, exist_ok=True)
-    receipt.write_text(
-        json.dumps(
-            {
-                "receipt_version": "1",
-                "bundle_version": version,
-                "manifest_sha256": historical["manifest_sha256"],
-                "files": [
-                    {"path": path, "sha256": digest} for path, digest in expected_files.items()
-                ],
-            },
-            indent=2,
-        )
-        + "\n"
-    )
 
 
-def test_skills_known_preprofile_receipt_migrates_to_six_file_bundle(tmp_path):
+def test_skills_known_preprofile_receipt_migrates_to_current_bundle(tmp_path):
     target = tmp_path / "skills"
     _seed_preprofile_skills(target)
 
@@ -5663,7 +5681,7 @@ def test_skills_known_preprofile_receipt_migrates_to_six_file_bundle(tmp_path):
     assert install(target) == planned
     assert {item["classification"] for item in skill_status(target)} == {"EXACT"}
     receipt = json.loads((target / ".thinkroom/skills-receipt-v1.json").read_text())
-    assert len(receipt["files"]) == 6
+    assert len(receipt["files"]) == 8
 
 
 def test_skills_known_crlf_preprofile_receipt_migrates_to_lf_bundle(tmp_path):
@@ -5679,27 +5697,31 @@ def test_skills_known_crlf_preprofile_receipt_migrates_to_lf_bundle(tmp_path):
     assert {item["classification"] for item in skill_status(target)} == {"EXACT"}
 
 
-@pytest.mark.parametrize("version", ["0.2.1", "0.2.2", "0.2.3", "0.2.4", "0.2.5", "0.2.6"])
+@pytest.mark.parametrize("version", [*_PROFILED_RECEIPTS])
 def test_skills_known_profiled_receipt_migrates_directly(version, tmp_path):
     target = tmp_path / "skills"
     _seed_profiled_skills(target, version)
 
     planned = plan(target)
     classifications = {item["path"]: item["classification"] for item in planned}
-    assert {state for path, state in classifications.items() if path.endswith("SKILL.md")} == {
-        "UPDATE"
-    }
-    assert {state for path, state in classifications.items() if path.endswith("openai.yaml")} == {
-        "EXACT"
+    assert classifications == {
+        "thinkroom-install/SKILL.md": "UPDATE",
+        "thinkroom-install/agents/openai.yaml": "EXACT",
+        "thinkroom-operate/SKILL.md": "UPDATE",
+        "thinkroom-operate/agents/openai.yaml": "UPDATE",
+        "thinkroom-trigger/SKILL.md": "UPDATE",
+        "thinkroom-trigger/agents/openai.yaml": "UPDATE",
+        "thinkroom-compare-options-and-test-hypotheses/SKILL.md": "ADD",
+        "thinkroom-compare-options-and-test-hypotheses/agents/openai.yaml": "ADD",
     }
     assert install(target) == planned
     assert {item["classification"] for item in skill_status(target)} == {"EXACT"}
     receipt = json.loads((target / ".thinkroom/skills-receipt-v1.json").read_text())
-    assert receipt["bundle_version"] == "0.4.0"
-    assert len(receipt["files"]) == 6
+    assert receipt["bundle_version"] == "0.4.1"
+    assert len(receipt["files"]) == 8
 
 
-@pytest.mark.parametrize("version", ["0.2.2", "0.2.3", "0.2.5", "0.2.6"])
+@pytest.mark.parametrize("version", ["0.2.2", "0.2.3", "0.2.5", "0.2.6", "0.4.0"])
 @pytest.mark.parametrize("operation", ["install", "status", "uninstall"])
 def test_skills_known_profiled_receipt_tamper_blocks_without_mutation(version, operation, tmp_path):
     from thinkroom import skills as skill_module
@@ -5714,14 +5736,27 @@ def test_skills_known_profiled_receipt_tamper_blocks_without_mutation(version, o
             item["path"]: item["classification"] for item in skill_module.status(target)
         }
         assert classifications["thinkroom-operate/SKILL.md"] == "DIVERGED"
-        assert {
-            state for path, state in classifications.items() if path.endswith("openai.yaml")
-        } == {"EXACT"}
+        assert classifications["thinkroom-install/agents/openai.yaml"] == "EXACT"
+        assert classifications["thinkroom-trigger/agents/openai.yaml"] == "UPDATE"
+        assert classifications["thinkroom-operate/agents/openai.yaml"] == "UPDATE"
+        assert classifications["thinkroom-compare-options-and-test-hypotheses/SKILL.md"] == "ADD"
         assert classifications["thinkroom-install/SKILL.md"] == "UPDATE"
         assert classifications["thinkroom-trigger/SKILL.md"] == "UPDATE"
     else:
         with pytest.raises(ValueError, match="DIVERGED"):
             getattr(skill_module, operation)(target)
+    assert _skills_tree_snapshot(target) == before
+
+
+def test_new_decision_skill_does_not_replace_an_unmanaged_name_during_upgrade(tmp_path):
+    target = tmp_path / "skills"
+    _seed_profiled_skills(target, "0.4.0")
+    local = target / "thinkroom-compare-options-and-test-hypotheses" / "SKILL.md"
+    local.parent.mkdir()
+    local.write_text("user skill")
+    before = _skills_tree_snapshot(target)
+    with pytest.raises(ValueError, match="DIVERGED"):
+        install(target)
     assert _skills_tree_snapshot(target) == before
 
 

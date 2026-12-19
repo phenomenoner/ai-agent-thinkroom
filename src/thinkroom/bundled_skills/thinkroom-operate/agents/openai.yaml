@@ -1,6 +1,6 @@
 interface:
-  display_name: "Thinkroom Operate"
-  short_description: "Submit and inspect evidence-bound Thinkroom research jobs"
-  default_prompt: "Use $thinkroom-operate to submit or inspect a bounded Thinkroom research job."
+  display_name: "Thinkroom Decisions"
+  short_description: "Run, resume or revisit a local decision with evidence"
+  default_prompt: "Use $thinkroom-operate to continue my local decision and explain what changed."
 policy:
   allow_implicit_invocation: true

@@ -21,7 +21,7 @@ from thinkroom.sdk import ThinkroomClient
 
 
 @asynccontextmanager
-async def session_at(root):
+async def session_at(root, *, greeting=None):
     params = StdioServerParameters(
         command=sys.executable,
         args=["-m", "thinkroom", "mcp", "--local", str(root)],
@@ -33,7 +33,9 @@ async def session_at(root):
     )
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as session:
-            await session.initialize()
+            initialized = await session.initialize()
+            if greeting is not None:
+                greeting.append(initialized.instructions)
             yield session
 
 
@@ -104,6 +106,17 @@ async def test_service_stdio_handles_scripted_queue_without_full_context_reads(t
                 assert (await call(client, "cancel_research", job_id=job))["state"] == "succeeded"
     finally:
         _stop_process(server)
+
+
+async def test_mcp_discovery_names_a_read_only_entry_point_without_opening_a_room(tmp_path):
+    greeting = []
+    async with session_at(tmp_path / "local", greeting=greeting) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        # Clients may show only the first part of the server instructions at startup.
+        assert "thinkroom_capabilities" in greeting[0][:160]
+        assert tools["thinkroom_capabilities"].annotations.readOnlyHint
+        assert (await call(client, "capabilities"))["mode"] == "local"
+        assert (await call(client, "list_research"))["items"] == []
 
 
 async def test_local_mcp_survives_host_restart_and_returns_joinable_evidence(tmp_path):
@@ -247,10 +260,48 @@ def test_bundled_agent_instructions_describe_the_installed_tools(tmp_path):
     for tool in catalog(LocalResearch(tmp_path / "agent")):
         assert tool in guidance
     assert "source_id" in guidance and "evidence_id" in guidance
-    for name in ("thinkroom-install", "thinkroom-trigger", "thinkroom-operate"):
+    for name in (
+        "thinkroom-install",
+        "thinkroom-trigger",
+        "thinkroom-operate",
+        "thinkroom-compare-options-and-test-hypotheses",
+    ):
         assert f'version: "{__version__}"' in (target / name / "SKILL.md").read_text()
     manifest = Path(__file__).parents[1] / "src/thinkroom/bundled_skills/manifest.json"
-    assert json.loads(manifest.read_text())["product_version"] == __version__ == "0.4.0"
+    assert json.loads(manifest.read_text())["product_version"] == __version__ == "0.4.1"
+
+
+def test_implicit_skill_catalog_has_one_decision_entry_and_preserves_explicit_names(tmp_path):
+    import yaml
+
+    from thinkroom.skills import install
+
+    target = tmp_path / "installed"
+    install(target)
+    decision = "thinkroom-compare-options-and-test-hypotheses"
+    indexed = {}
+    for file in target.glob("*/SKILL.md"):
+        _, header, body = file.read_text().split("---", 2)
+        metadata = yaml.safe_load(header)
+        name = metadata["name"]
+        assert name == file.parent.name and name not in indexed
+        assert metadata["description"].strip()
+        config = yaml.safe_load((file.parent / "agents/openai.yaml").read_text())
+        assert "$" + name in config["interface"]["default_prompt"]
+        indexed[name] = (config["policy"]["allow_implicit_invocation"], body)
+    # A names-only prompt still has an actionable name. Installation and the
+    # previous trigger remain available when explicitly selected.
+    assert {name for name, (allowed, _) in indexed.items() if allowed is True} == {
+        decision,
+        "thinkroom-operate",
+    }
+    assert indexed["thinkroom-trigger"][0] is False
+    assert indexed["thinkroom-install"][0] is False
+    assert decision in indexed["thinkroom-trigger"][1]
+    assert "thinkroom-operate" in indexed[decision][1]
+    assert "thinkroom_capabilities" in indexed[decision][1]
+    assert "thinkroom_brief" in indexed[decision][1]
+    assert "thinkroom_revisit" in indexed[decision][1]
 
 
 def test_local_environment_check_is_self_contained(tmp_path, monkeypatch):

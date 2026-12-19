@@ -1,6 +1,6 @@
 # Thinkroom
 
-[English](README.md) · [下載 v0.4.0](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.0) · [Agent 操作範例](docs/agent-workflows.md) · [產品規劃與評測設計](docs/local-decision-process/index.html) · [PDF](docs/local-decision-process/Thinkroom-0.4.0.zh-TW.pdf)
+[English](README.md) · [版本下載](https://github.com/phenomenoner/ai-agent-thinkroom/releases) · [Agent 操作範例](docs/agent-workflows.md) · [產品規劃與評測設計](docs/local-decision-process/index.html) · [PDF](docs/local-decision-process/Thinkroom-0.4.0.zh-TW.pdf)
 
 **Thinkroom 是給 AI Agent 用的本機決策工具。** 先寫清楚要選什麼、哪筆證據足以改變選擇，再比較不同假說。之後出現新資料，可以回頭看當時的判準、反對理由，以及這次改判的依據。
 
@@ -32,7 +32,7 @@ uv run thinkroom verify agent
 sha256sum -c SHA256SUMS
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
-uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.0-py3-none-any.whl
+uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.1-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest installed.json
 .venv/bin/python verify_locked_runtime.py uv.lock --manifest installed.json
 . .venv/bin/activate
@@ -49,7 +49,20 @@ command = "/absolute/path/to/.venv/bin/thinkroom"
 args = ["mcp", "--local", "/absolute/private/decisions"]
 ```
 
-重新啟動 MCP 連線，請 Agent 呼叫 `thinkroom_capabilities`，確認回傳 `version=0.4.0`、`mode=local`、`ready=true`、`decision_frame=true` 和 `provider_requests=false`。[安裝指南](docs/INSTALLATION.md) 另有 Windows 搭配 WSL、安裝 Skill、更新及還原的做法。
+重新啟動 MCP 連線，請 Agent 呼叫 `thinkroom_capabilities`，確認回傳 `version=0.4.1`、`mode=local`、`ready=true`、`decision_frame=true` 和 `provider_requests=false`。[安裝指南](docs/INSTALLATION.md) 另有 Windows 搭配 WSL、安裝 Skill、更新及還原的做法。
+
+## 什麼情況下 Agent 該主動用 Thinkroom？
+
+使用者不需要先說「用 Thinkroom」。Agent 接到任務時先判斷一次，做到一半遇到新證據，也要重新判斷。
+
+| 遇到的狀況 | Agent 該怎麼做 |
+| --- | --- |
+| 回放正常，現場卻反覆出錯。可能是流量改變，也可能是新版程式，兩種原因要採取的行動不同 | 主動比較兩個解釋各自預測的結果，再建議是否回滾。 |
+| 只要看一個設定就能知道功能有沒有開 | 先查設定。能定案就直接答。若設定和現場矛盾，再評估是否值得比較。 |
+| 翻譯、計算、修正已知錯字，或既有規則已經決定答案 | 直接處理。 |
+| 上次的決策有了新資料 | 先讀原紀錄。需要重新判斷時才另外評估，原結論會保留。 |
+
+連上 MCP 後，還要在 **Agent 所在的主機** [安裝隨附的 Skills](docs/INSTALLATION.md#skills)。即使主機只顯示名稱，Agent 也能從 `thinkroom-compare-options-and-test-hypotheses` 看出用途。是否主動選用仍由 Agent 判斷，可以用[沒點名工具的題目](docs/agent-workflows.md#test-selection-without-naming-the-tool)實測。Thinkroom 不會在背景監看對話。
 
 ## Agent 怎麼做決定？
 

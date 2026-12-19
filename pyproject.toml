@@ -1,6 +1,6 @@
 [project]
 name = "thinkroom"
-version = "0.4.0"
+version = "0.4.1"
 description = "Local decision process for AI agents with competing predictions, evidence review and paired evaluation"
 keywords = ["mcp", "codex", "ai-agents", "research", "decision-support", "citations"]
 readme = "README.md"

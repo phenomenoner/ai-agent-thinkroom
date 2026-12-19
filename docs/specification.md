@@ -10,13 +10,16 @@ The product serves a calling agent on Linux or WSL. It makes the steps between a
 | Independent rollouts | Seal assignments and withhold submitted outputs until every branch has reported. The host chooses who performs the work. Separate authorship cannot be certified by this tool. |
 | General, coding and trading domains | Keep all three guidance packs. No domain action is authorized by a recommendation. |
 | Provider selection, scripted and external backends, queue and provider retry controls | The agent owns execution and budget. No provider adapter, dispatcher, credential, server queue or hosted SDK in the distribution. Retain historical source regression tests. |
-| API, Web UI, CLI, SDK and MCP | Keep local CLI, stdio MCP and the three packaged Skills. Retire the network and service interfaces from this distribution. |
+| API, Web UI, CLI, SDK and MCP | Keep local CLI, stdio MCP, the three existing Skill entry points and a task-named comparison Skill. Retire the network and service interfaces from this distribution. |
 | Durable jobs, recovery, cancellation, liveness and input limits | Keep the single-owner notebook, directory locking, journal recovery, idempotency, cancellation, bounded views, input validation and local capability check. |
 | Native production process, installed-wheel and dependency gates | Test the default stdio process, a complete restart and an evidence update from the installed build. Keep the clean build, isolated dependency checks, production manifest and archive checks. |
 
 A local installation neither needs nor acquires execution authority. The host supplies excerpts and makes any permitted retrieval requests. Local operation does not imply that the host model runs on the same machine. There is no workspace provisioning, remote model selection, hidden background research or multi-user isolation.
 
 ## Decision contract
+
+- The agent can recognize a decision without a product mention, even during execution. Give a names-only host a descriptive comparison entry. Only the comparison and operation Skills allow implicit selection in Codex. Retain the explicit trigger alias and require explicit installation. The MCP server should also expose selection guidance before any write.
+- Check for a single sufficient observation first. Open a local comparison only when a material decision has credible alternatives and evidence can change the action. Respect tool and storage restrictions. Resume known work before reassessing it. Verify discovery and voluntary use separately from decision quality.
 
 - A simple question can be answered without creating a room. A consequential choice with competing explanations should use a frame. The host states the options, a decision rule, a discriminating test and a fallback option for insufficient evidence. It commits two to six distinct hypotheses with distinct observable predictions. This is a structural uniqueness check, not a test of semantic diversity.
 - The frame is included in idempotency. A conflicting replay fails. An assignment includes the shared criterion, test, options and its own prediction. Sibling results are sealed, even on restart. A single caller may know its own previous answers. No access-control claim follows from the seal.

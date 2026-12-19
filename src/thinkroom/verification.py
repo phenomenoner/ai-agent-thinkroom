@@ -14,6 +14,8 @@ from .skills import _manifest
 
 def verify_package() -> dict[str, Any]:
     expected = {
+        "thinkroom-compare-options-and-test-hypotheses/SKILL.md",
+        "thinkroom-compare-options-and-test-hypotheses/agents/openai.yaml",
         "thinkroom-install/SKILL.md",
         "thinkroom-install/agents/openai.yaml",
         "thinkroom-operate/SKILL.md",

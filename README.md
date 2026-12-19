@@ -1,6 +1,6 @@
 # Thinkroom
 
-[繁體中文](README.zh-TW.md) · [Release files](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.0) · [Agent workflow](docs/agent-workflows.md) · [Decision evaluation](docs/evaluation.md)
+[繁體中文](README.zh-TW.md) · [Release files](https://github.com/phenomenoner/ai-agent-thinkroom/releases) · [Agent workflow](docs/agent-workflows.md) · [Decision evaluation](docs/evaluation.md)
 
 **A local decision process for AI agents.** Before choosing an action, specify what observation would change it. Compare competing predictions, account for contradictory evidence and revisit the decision when the facts change.
 
@@ -32,7 +32,7 @@ For a release install, download **all six assets** from the same release into an
 sha256sum -c SHA256SUMS
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
-uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.0-py3-none-any.whl
+uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.1-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest installed.json
 .venv/bin/python verify_locked_runtime.py uv.lock --manifest installed.json
 . .venv/bin/activate
@@ -49,7 +49,20 @@ command = "/absolute/path/to/.venv/bin/thinkroom"
 args = ["mcp", "--local", "/absolute/private/decisions"]
 ```
 
-Restart the MCP connection. Ask for `thinkroom_capabilities` and check `version=0.4.0`, `mode=local`, `ready=true`, `decision_frame=true` and `provider_requests=false`. The [installation guide](docs/INSTALLATION.md) covers WSL, Skills, upgrades and rollback.
+Restart the MCP connection. Ask for `thinkroom_capabilities` and check `version=0.4.1`, `mode=local`, `ready=true`, `decision_frame=true` and `provider_requests=false`. The [installation guide](docs/INSTALLATION.md) covers WSL, Skills, upgrades and rollback.
+
+## When the agent should take the initiative
+
+Start with the decision, even when the user never names a tool. Apply the same test if new evidence changes the task.
+
+| What the agent observes | Next step |
+| --- | --- |
+| Replay passes, field failures keep returning and two likely causes call for different fixes | Compare the predictions locally before recommending a rollback or another fix. |
+| A single setting might settle whether the feature is live | Check it first. If it settles the question, stop. If the live result contradicts it and the choice matters, reconsider. |
+| A rewrite, calculation, routine fix or a choice covered by a binding rule | Answer directly. |
+| New evidence arrives for a known decision | Read the existing record. Reassess only when the new input warrants it. |
+
+[Install the bundled Skills](docs/INSTALLATION.md#skills) on the **agent host** as well as connecting MCP. The task name `thinkroom-compare-options-and-test-hypotheses` gives the agent a cue even when the host omits descriptions. Agents can choose it without an explicit command. [Check actual tool selection](docs/agent-workflows.md#test-selection-without-naming-the-tool) on your host. No background job watches the conversation.
 
 ## Make the decision testable
 

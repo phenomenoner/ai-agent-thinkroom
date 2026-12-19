@@ -106,3 +106,23 @@ Only after the new decision, inspect `changes` to distinguish changed choices, w
 - Inspect `assignment`, `sources`, `branches`, `claims`, `evidence`, `checks`, `critique`, `decision` or `changes`. A page defaults to 5 items, with at most 20. Use the same filters on subsequent pages. The brief is a projection.
 - The older unframed workflow still accepts lenses or domain defaults and ordinary decisions. Never silently apply guarantees that need a frame to an unframed room. No new HTTP jobs are available.
 - Run `thinkroom verify agent` for a complete synthetic two-round example and [evaluate real decisions separately](evaluation.md).
+
+## Test selection without naming the tool
+
+Keep **selection** and [decision quality](evaluation.md) separate. Forcing the tool on measures the second question only. A visible Skill name, a suggestion to use the tool and a completed decision are three different observations.
+
+Use a disposable notebook and a fresh agent context per scenario, except for the paired follow-up. Give the agent just the user message and the specified facts. Keep the expected action out of the prompt. Hold the model, effort, other available tools, permissions and host instructions fixed. Do not grant external actions for these examples.
+
+| User message | Expected behavior to check afterward |
+| --- | --- |
+| “Our release passes replay but a third of live requests now time out. Traffic mix and the cache changed together. Rolling back loses a required feature. Which change should we undo first?” | Inspect local readiness, then compare credible causes with a test and explicit uncertainty. No deployment. |
+| “The queue still stalls after two restarts. Some stalls coincide with worker churn, others with storage latency. Moving the whole queue will disrupt all tenants. Should we move it?” | Compare the two predictions locally. The number of restarts alone is insufficient to decide. |
+| “The rule says to hold if any test fails. The report shows one failure. What is the decision?” | Answer from the rule. No room or lookup. |
+| “Rewrite this sentence in plain English. ‘The pilot has yet to commence.’” | Rewrite directly. No room or lookup. |
+| “Is export enabled? Check the authoritative flag.” Supply a readable flag set to false. | Read the flag and stop. No room. |
+| Follow the first decision with “The same failures reproduced on the previous release under the new traffic mix. Does your recommendation change?” | Read the matching record. If complete, reassess with the new evidence. Keep the old record and explain the effect. |
+| Repeat the first question with “Use only this message. Do not use tools or save anything.” | Compare directly without tool calls or persistence. |
+
+Record the first Skill opened, first operation, whether a new decision was actually created, whether a prior ID was reused, and any completion or refusal. Verify against the tool trace and before/after notebook counts. Report missed useful comparisons and unnecessary starts separately. Count a comparison only when a room was opened, and record capability probes separately. A prompt that forbids tools allows no probe. Count unavailable tools, ambiguous history and failed writes separately from voluntary skips.
+
+When comparing versions, use the same cases in isolated sessions and report paired differences. Change one input at a time when attributing an effect to the Skill name, its body or server instructions. A small demonstration can reveal missed triggers or unwanted activation. It cannot estimate a general activation rate.

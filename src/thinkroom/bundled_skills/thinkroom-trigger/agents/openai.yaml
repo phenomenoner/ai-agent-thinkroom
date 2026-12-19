@@ -1,6 +1,6 @@
 interface:
   display_name: "Thinkroom Trigger"
-  short_description: "Decide when consequential uncertainty merits Thinkroom"
-  default_prompt: "Use $thinkroom-trigger to decide whether this question merits a Thinkroom research job."
+  short_description: "Check whether a decision needs a local comparison"
+  default_prompt: "Use $thinkroom-trigger to decide whether evidence could change this choice."
 policy:
-  allow_implicit_invocation: true
+  allow_implicit_invocation: false

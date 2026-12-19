@@ -100,13 +100,17 @@ def catalog(client: LocalResearch | None = None) -> dict[str, AgentTool]:
     capabilities = partial(local_capabilities, client) if client is not None else None
     tools = {
         "thinkroom_capabilities": AgentTool(
-            "Check local readiness and limits. No model requests, network service or child agents.",
+            "Check local readiness before comparing consequential options or rival causes. "
+            "Skip routine work and questions one check settles. No model requests, network service or child agents.",
             StrictModel,
             capabilities,
             read_only=True,
         ),
         "thinkroom_research": AgentTool(
-            "Open a private local decision. Prefer frame with options, decision_rule, uncertain_option, test and 2–6 hypotheses (claim, prediction). Otherwise supply lenses. You supply the analysis.",
+            "Open a new private local decision when competing predictions could change the action. "
+            "Resume a known decision with thinkroom_brief. Prefer frame with options, decision_rule, "
+            "uncertain_option, test and 2–6 hypotheses (claim, prediction). Otherwise supply lenses. "
+            "You supply the analysis.",
             OpenRoom,
             client.research if client is not None else None,
             creates=True,
