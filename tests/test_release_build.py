@@ -326,10 +326,19 @@ def test_release_smokes_are_available_from_the_installed_console_script():
 
 def test_legacy_service_custody_is_documented_outside_the_local_install_path():
     text = (ROOT / "docs/legacy-service.md").read_text()
-    for term in ("Prime 0.8.1", "admission handle", "streamed snapshot", "current registry entry",
-                 "cleanup", "receipt", "THINKROOM_ROLLOUT_PROVIDER_CONCURRENCY=1",
-                 "THINKROOM_JOB_SOFT_TIMEOUT_SECONDS=900", "THINKROOM_BACKEND_TIMEOUT_SECONDS=180",
-                 "THINKROOM_JOB_TIMEOUT_SECONDS=1200", "THINKROOM_FAILOVER_PRIMARY_TIMEOUT_SECONDS=90"):
+    for term in (
+        "Prime 0.8.1",
+        "admission handle",
+        "streamed snapshot",
+        "current registry entry",
+        "cleanup",
+        "receipt",
+        "THINKROOM_ROLLOUT_PROVIDER_CONCURRENCY=1",
+        "THINKROOM_JOB_SOFT_TIMEOUT_SECONDS=900",
+        "THINKROOM_BACKEND_TIMEOUT_SECONDS=180",
+        "THINKROOM_JOB_TIMEOUT_SECONDS=1200",
+        "THINKROOM_FAILOVER_PRIMARY_TIMEOUT_SECONDS=90",
+    ):
         assert term in text
     for relative in ("README.md", "README.zh-TW.md"):
         assert "docs/legacy-service.md" in (ROOT / relative).read_text()
