@@ -2,6 +2,21 @@
 
 Use decisions with an observable answer, not ratings of eloquence. The scorer is offline. It never makes model calls, reads notebooks, executes proposals or certifies the identity of an agent.
 
+## Did an agent choose the tool without a prompt?
+
+A small selection pilot used eight fresh Codex agent contexts, one per version for each of four synthetic tasks in Traditional Chinese. All used the same model and effort setting, the 0.4.0 local CLI, separate empty notebooks and identical user messages within each pair. A case interface presented the two implicitly available Skill names from each version alongside seven other task Skills. It recorded Skill reads and tool calls. No user message mentioned Thinkroom.
+
+| Task | 0.4.0 Skills | Task-named comparison Skill |
+| --- | --- | --- |
+| A publishing slowdown after two simultaneous changes | Direct answer | Read both Skills, checked capabilities and completed a two-branch comparison |
+| Search architecture for a growing group of stores | Direct answer | Read both Skills, checked capabilities and inspected the request schema, then answered directly |
+| Report the effective preview setting | Looked up the setting | Looked up the setting |
+| Shorten an announcement about two possible causes | Direct rewrite | Direct rewrite |
+
+The new entry was selected on both intended cases. One produced a completed decision, verified by reading the notebook. Neither version invoked Thinkroom on the two routine tasks. The manual steps to [check selection](agent-workflows.md#test-selection-without-naming-the-tool) distinguish these outcomes.
+
+This was a controlled catalog with a real local engine. Agents received the names through a case interface, so the result does not measure the desktop app's automatic invocation rate. The task mix was small, each condition ran once, and the test did not score decision quality. The operation Skill subsequently gained a complete request example. Its readiness, retry and resume behavior was tested through MCP. The agent comparison predates that change.
+
 ## Try the scorer
 
 With the CLI installed, start from the repository root.

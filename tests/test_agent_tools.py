@@ -271,6 +271,27 @@ def test_bundled_agent_instructions_describe_the_installed_tools(tmp_path):
     assert json.loads(manifest.read_text())["product_version"] == __version__ == "0.4.1"
 
 
+async def test_installed_skill_example_starts_one_resumable_comparison_after_discovery(tmp_path):
+    from thinkroom.skills import install
+
+    target = tmp_path / "installed"
+    install(target)
+    guide = (target / "thinkroom-operate/SKILL.md").read_text()
+    request = json.loads(guide.split("```json", 1)[1].split("```", 1)[0])
+    async with session_at(tmp_path / "local") as client:
+        caps = await call(client, "capabilities")
+        assert caps["ready"] and caps["mode"] == "local" and caps["decision_frame"]
+        assert not caps["provider_requests"]
+        opened = await call(client, "research", **request)
+        assert opened["process"]["framed"]
+        assert opened["pending"] == ["b1", "b2"]
+        replay = await call(client, "research", **request)
+        assert replay["job_id"] == opened["job_id"]
+        resumed = await call(client, "brief", job_id=opened["job_id"])
+        assert resumed["pending"] == opened["pending"]
+        assert len((await call(client, "list_research"))["items"]) == 1
+
+
 def test_implicit_skill_catalog_has_one_decision_entry_and_preserves_explicit_names(tmp_path):
     import yaml
 

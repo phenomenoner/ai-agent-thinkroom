@@ -64,6 +64,8 @@ Start with the decision, even when the user never names a tool. Apply the same t
 
 [Install the bundled Skills](docs/INSTALLATION.md#skills) on the **agent host** as well as connecting MCP. The task name `thinkroom-compare-options-and-test-hypotheses` gives the agent a cue even when the host omits descriptions. Agents can choose it without an explicit command. [Check actual tool selection](docs/agent-workflows.md#test-selection-without-naming-the-tool) on your host. No background job watches the conversation.
 
+In a [four-pair selection pilot](docs/evaluation.md#did-an-agent-choose-the-tool-without-a-prompt), the new Skills led to two readiness checks and one completed comparison across two consequential tasks. The previous Skills led to direct answers on both. Neither version used Thinkroom on the two routine tasks.
+
 ## Make the decision testable
 
 1. Open a question with options, a rule, an uncertain option, a test and two to six predictions. Read each assignment in isolation. Label single-agent work honestly.

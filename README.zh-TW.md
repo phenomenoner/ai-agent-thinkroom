@@ -64,6 +64,8 @@ args = ["mcp", "--local", "/absolute/private/decisions"]
 
 連上 MCP 後，還要在 **Agent 所在的主機** [安裝隨附的 Skills](docs/INSTALLATION.md#skills)。即使主機只顯示名稱，Agent 也能從 `thinkroom-compare-options-and-test-hypotheses` 看出用途。是否主動選用仍由 Agent 判斷，可以用[沒點名工具的題目](docs/agent-workflows.md#test-selection-without-naming-the-tool)實測。Thinkroom 不會在背景監看對話。
 
+一輪小型對照中，兩道需要權衡的題目，舊版都直接回答，新版兩題都主動查了工具是否可用，其中一題完成決策。兩道例行工作，新舊版都沒有呼叫 Thinkroom。[實測方法與限制](docs/evaluation.md#did-an-agent-choose-the-tool-without-a-prompt)列出了各題結果。
+
 ## Agent 怎麼做決定？
 
 1. 先列出行動選項、判準、資料不足時的做法，以及能區分兩至六個假說的測試。每個分支都要提出可觀察的預測。

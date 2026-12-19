@@ -21,23 +21,30 @@ For a new decision, apply `thinkroom-compare-options-and-test-hypotheses` if the
 
 ## Open a new decision only
 
-Skip this step for a resumed or revisited decision. For a fresh comparison, call thinkroom_research once. Use a stable idempotency_key, the question, common context, named sources (id, text and optional reference) and a frame. Do not send lenses with a frame. Supply two competing explanations by default. Give each a distinct, observable prediction. An example frame is shown below.
+Skip this step when resuming or revisiting. For a new, authorized comparison, continue from a successful readiness check to `thinkroom_research`. Checking capabilities or reading a schema leaves no decision to resume. If you stop there, explain the limitation when it affects the answer.
+
+Use the complete request shape below. Replace the example with the actual question, permitted source excerpts and two distinct predictions. Choose a fresh idempotency key for each new decision and reuse it only for an identical retry. Omit lenses with a frame.
 
 ```json
 {
-  "options": ["open", "fix", "measure"],
-  "uncertain_option": "measure",
-  "decision_rule": "Open only if peak p95 is under two seconds.",
-  "test": "Replay the workload at peak.",
-  "authorship": "single_agent",
-  "hypotheses": [
-    {"claim": "Capacity is sufficient", "prediction": "Peak p95 stays below 2s"},
-    {"claim": "The queue saturates", "prediction": "Peak p95 reaches or exceeds 2s"}
-  ]
+  "question": "Can we open bulk imports to everyone?",
+  "idempotency_key": "import-pilot-1",
+  "sources": [{"id":"pilot","text":"Pilot p95 was 1.4 seconds. The run excluded peak traffic."}],
+  "frame": {
+    "options": ["open","fix","measure"],
+    "uncertain_option": "measure",
+    "decision_rule": "Open below a peak p95 of 2 seconds. Fix at or above it.",
+    "test": "Run the same batch at peak load.",
+    "authorship": "single_agent",
+    "hypotheses": [
+      {"claim":"Available capacity scales","prediction":"Peak p95 stays below 2 seconds."},
+      {"claim":"Queues saturate","prediction":"Peak p95 reaches at least 2 seconds."}
+    ]
+  }
 }
 ```
 
-The options are actions. Include an explicit action for insufficient evidence. Freeze the rule before comparing arguments. Use separate_contexts only for genuinely separate contexts and only when already authorized. This is a caller declaration. Separate contexts do not prove independent authorship. Never report one agent's several views as independent votes.
+Keep the returned job_id and follow the pending assignments. The options are actions. Include an explicit action for insufficient evidence. Freeze the rule before comparing arguments. Use separate_contexts only for genuinely separate contexts and only when already authorized. This is a caller declaration. Separate contexts do not prove independent authorship. Never report one agent's several views as independent votes.
 
 ## Investigate and decide
 
