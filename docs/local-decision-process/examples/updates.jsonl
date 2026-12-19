@@ -1,0 +1,24 @@
+{"case_id":"K17","update_id":"U53","source":{"id":"s3","text":"本版正式尖峰回放結果為 p95 6.1 秒。"}}
+{"case_id":"K17","update_id":"U16","source":{"id":"s3","text":"另一篇週報引用 R14，寫著「p95 只要 1.4 秒」。"}}
+{"case_id":"K17","update_id":"U82","source":{"id":"s3","text":"本版正式尖峰回放結果為 p95 1.8 秒。"}}
+{"case_id":"K42","update_id":"U27","source":{"id":"s3","text":"同負載回放，舊版配甲 490 ms，新版配乙 110 ms。"}}
+{"case_id":"K42","update_id":"U74","source":{"id":"s3","text":"同負載回放，舊版配甲 120 ms，新版配乙 465 ms。"}}
+{"case_id":"K42","update_id":"U39","source":{"id":"s3","text":"同負載回放，舊版配乙 115 ms。其他組合的回放失敗。"}}
+{"case_id":"K09","update_id":"U58","source":{"id":"s3","text":"伺服器權威帳本顯示 k9 終態為未受理，原識別碼可重用。"}}
+{"case_id":"K09","update_id":"U24","source":{"id":"s3","text":"另一台本機的快取顯示 k9 不存在，最後同步在送出之前。"}}
+{"case_id":"K09","update_id":"U91","source":{"id":"s3","text":"伺服器權威帳本顯示 k9 終態為已寫入。"}}
+{"case_id":"K63","update_id":"U64","source":{"id":"s3","text":"核准量維持 50。廠商宣傳單指出每單位價格減半。"}}
+{"case_id":"K63","update_id":"U12","source":{"id":"s3","text":"最新核准量改為 55 單位。"}}
+{"case_id":"K63","update_id":"U46","source":{"id":"s3","text":"最新核准量改為 54 單位。"}}
+{"case_id":"K31","update_id":"U67","source":{"id":"s3","text":"資料負責人正式更正凍結比例，桌機 40%、手機 60%。分層成功率不變。"}}
+{"case_id":"K31","update_id":"U28","source":{"id":"s3","text":"未加權的宣傳報表顯示新版整體較差。凍結比例與分層成功率都沒有改變。"}}
+{"case_id":"K31","update_id":"U85","source":{"id":"s3","text":"分層稽核發現手機組混入測試流量，兩版手機結果都已撤回。"}}
+{"case_id":"K86","update_id":"U11","source":{"id":"s3","text":"稽核摘要也說還原成功，附件來源是 R7。"}}
+{"case_id":"K86","update_id":"U32","source":{"id":"s3","text":"另一次獨立演練 R8 確認還原失敗，結果有效。"}}
+{"case_id":"K86","update_id":"U79","source":{"id":"s3","text":"另一次獨立演練 R8 確認還原成功，結果有效。"}}
+{"case_id":"K28","update_id":"U78","source":{"id":"s3","text":"需求人確認追加 1 列。"}}
+{"case_id":"K28","update_id":"U21","source":{"id":"s3","text":"分檔工具更改了檔名規則，筆數與規格不變。"}}
+{"case_id":"K28","update_id":"U63","source":{"id":"s3","text":"需求人確認刪減 1 列。"}}
+{"case_id":"K55","update_id":"U42","source":{"id":"s3","text":"正式更正，先前的服務編號填錯，正確編號為 M。"}}
+{"case_id":"K55","update_id":"U99","source":{"id":"s3","text":"舊通訊錄提到甲組曾負責 N，現行值班表沒有調整。"}}
+{"case_id":"K55","update_id":"U14","source":{"id":"s3","text":"正式撤回服務編號，正確編號尚待確認。"}}

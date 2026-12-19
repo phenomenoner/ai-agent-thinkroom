@@ -45,7 +45,7 @@ async def call(session, name, **args):
 
 
 async def test_service_stdio_handles_scripted_queue_without_full_context_reads(tmp_path):
-    from thinkroom.verification import _available_loopback_port, _stop_process, _wait_ready
+    from thinkroom.legacy_verification import _available_loopback_port, _stop_process, _wait_ready
 
     port = _available_loopback_port()
     endpoint = f"http://127.0.0.1:{port}"
@@ -56,7 +56,7 @@ async def test_service_stdio_handles_scripted_queue_without_full_context_reads(t
         "THINKROOM_DATABASE_URL": f"sqlite+aiosqlite:///{tmp_path / 'service.db'}",
     }
     server = subprocess.Popen(
-        [sys.executable, "-m", "thinkroom", "serve", "--port", str(port)],
+        [sys.executable, "-m", "thinkroom.legacy_cli", "serve", "--port", str(port)],
         cwd=tmp_path,
         env=env,
         stdout=subprocess.DEVNULL,
@@ -65,7 +65,10 @@ async def test_service_stdio_handles_scripted_queue_without_full_context_reads(t
     try:
         _wait_ready(port, server)
         params = StdioServerParameters(
-            command=sys.executable, args=["-m", "thinkroom", "mcp"], env=env, cwd=tmp_path
+            command=sys.executable,
+            args=["-m", "thinkroom.legacy_cli", "mcp"],
+            env=env,
+            cwd=tmp_path,
         )
         async with stdio_client(params) as (reader, writer):
             async with ClientSession(reader, writer) as client:
@@ -221,7 +224,9 @@ def test_service_sdk_and_cli_forward_typed_requests_without_retry(monkeypatch):
         ("inspect", ["test", "--section", "claims", "--limit", "2"]),
         ("revisit", ["test", "--idempotency-key", "A"]),
     ]:
-        out = run.invoke(app, [verb, *args], input=json.dumps([SOURCE]))
+        from thinkroom.legacy_cli import app as service_app
+
+        out = run.invoke(service_app, [verb, *args], input=json.dumps([SOURCE]))
         assert out.exit_code == 0, out.output
     assert len(calls) == 8
     assert calls[-1][2]["json"] == {"sources": [SOURCE]}
@@ -245,7 +250,7 @@ def test_bundled_agent_instructions_describe_the_installed_tools(tmp_path):
     for name in ("thinkroom-install", "thinkroom-trigger", "thinkroom-operate"):
         assert f'version: "{__version__}"' in (target / name / "SKILL.md").read_text()
     manifest = Path(__file__).parents[1] / "src/thinkroom/bundled_skills/manifest.json"
-    assert json.loads(manifest.read_text())["product_version"] == __version__ == "0.3.0"
+    assert json.loads(manifest.read_text())["product_version"] == __version__ == "0.4.0"
 
 
 def test_local_environment_check_is_self_contained(tmp_path, monkeypatch):
@@ -286,8 +291,12 @@ def test_agent_creation_preserves_exact_idempotency_keys_and_cli_source_stdin(
         return {"job_id": "test"}
 
     monkeypatch.setattr(ThinkroomClient, "research", submit)
+    from thinkroom.legacy_cli import app as service_app
+
     result = CliRunner().invoke(
-        app, ["research", "--question", QUESTION, "--sources-stdin"], input=json.dumps([SOURCE])
+        service_app,
+        ["research", "--question", QUESTION, "--sources-stdin"],
+        input=json.dumps([SOURCE]),
     )
     assert result.exit_code == 0, result.output
     assert captured["sources"] == [SOURCE]

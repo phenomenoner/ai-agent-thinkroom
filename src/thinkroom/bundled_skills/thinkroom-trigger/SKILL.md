@@ -3,45 +3,20 @@ name: thinkroom-trigger
 description: Choose Thinkroom for consequential uncertainty
 license: MIT
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
   author: "CK, Martin (Hermes Agent)"
   platforms: "linux"
   tags: "thinkroom, research, decision-support"
 ---
 
-# Thinkroom trigger
+# Choose when to deliberate
 
-Use this skill to decide whether a question deserves a Thinkroom research job.
+Use Thinkroom when a decision matters, more than one explanation or action remains credible, and a test or missing observation could change the choice. A previous research ID is also a reason to resume.
 
-## Invoke Thinkroom when
+Start by asking what would change the action. A lookup, calculation, rewrite or a decision settled by a single reliable observation usually needs a direct answer. Do not open a room to meet a quota. If obtaining one known missing fact resolves the question, get that fact within the caller's permissions.
 
-All of these are true:
+For a genuine decision, use the thinkroom-operate Skill with the local Thinkroom MCP server. Confirm that capabilities report local mode. Never silently send data to a service or start a provider. The caller controls models, authorized tools, execution and costs. A local store does not make the caller's model offline.
 
-1. **The outcome matters.** A shallow answer could lead to a costly, hard-to-reverse, or strategically important decision.
-2. **The answer is genuinely uncertain.** There are competing hypotheses, interpretations, designs, or risk models.
-3. **Independent perspectives add value.** The question benefits from branches that form views without seeing sibling outputs.
-4. **Traceability matters.** The user needs evidence, provenance, verification status, dissent, or an auditable synthesis.
+Choose one small comparison. Start with two competing predictions and only add a branch for a distinct testable possibility. One agent writing multiple branches is one author. Preserve disagreement, surface uncertainty and stop when the remaining checks cannot change the action or their cost exceeds the authorized budget.
 
-Typical examples include architecture choices, product strategy, investment theses, incident hypotheses, policy trade-offs, due diligence, and research synthesis.
-
-## Do not invoke Thinkroom when
-
-- the task is a trivial lookup, deterministic calculation, simple rewrite, or direct file/tool operation;
-- one authoritative source or one bounded verification can settle the question;
-- the user needs execution rather than research;
-- additional perspectives would add latency but no meaningful discrimination.
-
-## Handoff
-
-When the trigger passes:
-
-1. Load `thinkroom-operate`. If a job ID already exists, read its brief before creating another.
-   Use caller-operated local rooms for work supplied by the host and service mode for configured
-   provider runs. Confirm the actual route and data-sharing authority. Never silently substitute
-   a scripted demonstration or treat several answers from one context as independent witnesses.
-2. Frame one explicit question plus only the context every branch should share.
-3. Choose the smallest branch count that covers distinct hypotheses; the default is three.
-4. Submit with an idempotency key when retries are possible.
-5. Treat evidence verification status as authoritative and preserve unresolved dissent.
-
-Thinkroom supports decisions; it does not replace live verification, domain authority, or approval for external effects.
+A conclusion is advice. It grants no permission to deploy, trade, send a message, spend money or change external state.

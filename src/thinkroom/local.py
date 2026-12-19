@@ -12,6 +12,14 @@ from pathlib import Path
 from typing import Literal
 
 from .agent_views import Relationship, Row, Section, brief, inspect_page
+from .database_paths import (
+    _assert_database_identity_token,
+    _assert_database_path_custody,
+    _assert_database_sidecar_custody,
+    _reserve_database_path,
+    canonical_database_path,
+)
+from .decision import DecisionFrame
 from .notebook_journal import check_recovery, inspect_journals
 from .rooms import (
     BranchReport,
@@ -23,14 +31,7 @@ from .rooms import (
     fingerprint,
     revisit_request,
 )
-from .schemas import JobState, PerspectiveV1, ResearchDetail, ResearchRequest, Source
-from .service import (
-    _assert_database_identity_token,
-    _assert_database_path_custody,
-    _assert_database_sidecar_custody,
-    _reserve_database_path,
-    canonical_database_path,
-)
+from .schemas import JobState, PerspectiveV1, ResearchRequest, Source
 from .sqlite_files import family_signatures, recovery_copy
 
 _MAX_ROOM_BYTES = 10_000_000
@@ -215,14 +216,22 @@ class LocalResearch:
             raise RoomError("NOT_FOUND")
         return Room.model_validate_json(row["payload"])
 
-    def _parent(self, db: sqlite3.Connection, room: Room) -> ResearchDetail | None:
+    def _parent(self, db: sqlite3.Connection, room: Room) -> Room | None:
         d = room.detail
         if d.request.parent_job_id and d.state == JobState.SUCCEEDED:
-            return self._read(db, d.request.parent_job_id).detail
+            return self._read(db, d.request.parent_job_id)
         return None
 
     def _brief(self, db: sqlite3.Connection, room: Room) -> Row:
-        return brief(room.detail, local=True, basis=room.basis, parent=self._parent(db, room))
+        parent = self._parent(db, room)
+        return brief(
+            room.detail,
+            local=True,
+            basis=room.basis,
+            parent=parent.detail if parent else None,
+            room=room,
+            previous=parent.resolution if parent else None,
+        )
 
     @staticmethod
     def _serialize(room: Room) -> str:
@@ -238,12 +247,17 @@ class LocalResearch:
         lenses: list[str] | None,
         idempotency_key: str | None,
         inherited: list[PerspectiveV1] | None = None,
+        frame: DecisionFrame | None = None,
+        added_source_ids: list[str] | None = None,
     ) -> Row:
-        room = Room.open(request, lenses, inherited=inherited)
+        room = Room.open(
+            request, lenses, inherited=inherited, frame=frame, added_source_ids=added_source_ids
+        )
         d = room.detail
         digest = fingerprint(
             {
                 "request": request.model_dump(mode="json"),
+                **({"frame": frame.model_dump(mode="json")} if frame else {}),
                 "lenses": [p.model_dump(mode="json") for p in d.perspectives],
             }
         )
@@ -280,7 +294,12 @@ class LocalResearch:
         lenses: list[str] | None = None,
         sources: list[Source] | None = None,
         idempotency_key: str | None = None,
+        frame: DecisionFrame | None = None,
     ) -> Row:
+        if frame is not None:
+            if lenses is not None or branch_count not in (None, len(frame.hypotheses)):
+                raise RoomError("FRAME_CONFLICT")
+            lenses = [h.claim for h in frame.hypotheses]
         if branch_count is None:
             branch_count = len(lenses) if lenses is not None else 3
         req = ResearchRequest(
@@ -291,15 +310,23 @@ class LocalResearch:
             sources=sources or [],
         )
         with self._connection(write=True) as db:
-            return self._open(db, req, lenses, idempotency_key)
+            return self._open(db, req, lenses, idempotency_key, frame=frame)
 
     def revisit(
         self, job_id: str, sources: list[Source], idempotency_key: str | None = None
     ) -> Row:
         with self._connection(write=True) as db:
-            parent = self._read(db, job_id).detail
-            request = revisit_request(parent, sources)
-            return self._open(db, request, None, idempotency_key, inherited=parent.perspectives)
+            parent = self._read(db, job_id)
+            request = revisit_request(parent.detail, sources)
+            return self._open(
+                db,
+                request,
+                None,
+                idempotency_key,
+                inherited=parent.detail.perspectives,
+                frame=parent.decision_frame,
+                added_source_ids=[s.id for s in sources] if parent.decision_frame else [],
+            )
 
     def _update(self, job_id: str, update: Callable[[Room], None]) -> Row:
         with self._connection(write=True) as db:
@@ -342,11 +369,14 @@ class LocalResearch:
     ) -> Row:
         with self._connection() as db:
             room = self._read(db, job_id)
+            parent = self._parent(db, room)
             return inspect_page(
                 room.detail,
+                room=room,
+                previous=parent.resolution if parent else None,
                 local=True,
                 basis=room.basis,
-                parent=self._parent(db, room),
+                parent=parent.detail if parent else None,
                 section=section,
                 branch_id=branch_id,
                 evidence_id=evidence_id,

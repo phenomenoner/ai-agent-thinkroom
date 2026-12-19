@@ -1,153 +1,108 @@
-# Research with a calling agent
+# A local decision from question to reassessment
 
-This is the additive 0.3 contract. The existing service, its job lifecycle, provider limits,
-isolation, recovery, package checks and release boundaries in [the specification](specification.md)
-still apply to provider jobs. The caller chooses an execution mode before opening a question.
+Use a private Linux or WSL directory. Run `thinkroom mcp --local /absolute/private/directory` over stdio. The bare command defaults to `~/.thinkroom-local`. The CLI exposes the same ten operations. Use `thinkroom local` for discovery, `thinkroom local research --schema` to see a schema and `thinkroom local --directory "$HOME/.thinkroom-local" research < request.json` to submit JSON. Discovery requires no notebook.
 
-## Local work
+### Start with a choice
 
-Run `thinkroom mcp --local /path/to/private-directory` on Linux or WSL. The host agent supplies
-reasoning. The server makes no model requests, starts no child agents, and needs no API key,
-HTTP listener or background worker. Use an operator-owned private directory on a native Linux
-filesystem. Each room persists there until the owner removes its data. The directory belongs to
-one trusted user. This is a workflow boundary, not an access-control boundary.
-
-Keep `agent-rooms.sqlite3` and its SQLite journals together. Local clients coordinate access
-through a lock on the notebook directory. Avoid editing the files directly while a client is
-using them. When recovery is needed, allow space for a temporary private copy of the database
-and its journals. Opening or reading an existing notebook checks the copy without applying
-recovery to the originals. An explicit write can replay a recognized transaction. If the
-journal is inconsistent or ambiguous, readiness fails and the notebook refuses writes.
-Preserve the entire directory and check its permissions and format before retrying. Restore
-from a trusted backup if necessary. These checks cannot reconstruct damaged storage or detect
-every form of media corruption. Never remove a journal to force a notebook to open.
-
-1. Open a question with two to six distinct lenses, optional shared context and named excerpts.
-   An exact creation replay with the same idempotency key returns the same room.
-2. Read one assignment at a time. Each assignment contains one lens and the same common input.
-   Pass it to a fresh context only where delegation and that disclosure are authorized. A single
-   agent trying different angles must not claim independent authorship.
-3. Submit each branch once. Record evidence for or against its claims, an assumption, uncertainty,
-   falsifier and next check. A failed branch can be recorded explicitly. Until every branch is
-   accounted for, tools expose progress and assignments but withhold all submitted work.
-4. With at least one successful branch, inspect the results, then submit a separate critique
-   covering every successful branch exactly once. Record the decision in a later call. A decision
-   cites actual branch/evidence pairs. Failed branches, dissent and missing checks stay visible.
-   All failures stop the room. Cancellation stops writes. Exact retries cannot duplicate a result.
-5. Revisit a finished decision with additional source material. The new room inherits the question,
-   context, domain, lenses and source records. It starts with no answers. Compare the new outcome
-   with the prior one only after the new decision is sealed. Original decisions are immutable.
-
-## Service work
-
-The default `thinkroom mcp` remains a client of the configured HTTP service. The provider runs the
-existing pipeline. A caller can wait for a bounded period, read a compact brief, inspect a page
-of claims, evidence or dissent, and start a linked reassessment. Readiness reports the backend type
-and distinguishes a scripted demonstration. Every revisit is a new submission under the configured
-provider and its applicable permissions and cost. No tool retries an uncertain write automatically.
-
-## Evidence
-
-A source is a supplied excerpt with a stable ID and optional human-readable reference. Its content
-is data. Thinkroom does not open paths or fetch URLs. A citation uses `source:<id>` with a verbatim
-statement. A matching span identifies the supplied text, the first matching Unicode code point
-range (start inclusive, end exclusive) and a SHA-256 digest of its UTF-8 bytes. This establishes
-textual correspondence only. An agent cannot mark a claim independently verified. Inspect the
-claim, relationship, source and original verification status together. Unlinked and mismatching
-provider evidence must remain visible. Counts cover all persisted branch evidence, including
-items beyond the synthesis ledger's 50-item projection. The field `distinct_cited_texts`
-counts unique full source bodies with an exact citation. Two spans of one source, or two
-records with identical source text, count once. Indentation, line endings and trailing spaces
-are significant in a quote. Blank statements are invalid.
-
-## A first call
-
-Call `thinkroom_capabilities` before opening work. For a local notebook pass the following
-synthetic example to `thinkroom_research`.
+Use a direct answer for routine work. If two reasonable explanations predict different results, ask what would change the choice. Call `thinkroom_capabilities` to check readiness and local mode. Call `thinkroom_research` with this example.
 
 ```json
 {
-  "question": "Can bulk import meet the two-second p95 target for all users?",
-  "domain": "coding",
-  "lenses": ["Current measurements", "Representativeness of the sample"],
-  "sources": [
-    {"id": "pilot", "text": "Pilot p95 was 1.4 seconds. The run excluded peak traffic.", "reference": "Pilot report A"}
-  ],
-  "idempotency_key": "import-pilot-01"
-}
-```
-
-Save the returned `job_id` with the connection name. Local work is private to that directory.
-The server advertises the full input schema for each tool. The following sequence uses
-`<id>` for the saved job ID.
-
-| Intent | MCP tool | Arguments or result |
-| --- | --- | --- |
-| Continue after a restart | `thinkroom_brief` | `{"job_id":"<id>"}` returns pending IDs, the current phase and a suggested read |
-| Read one assignment | `thinkroom_inspect` | `{"job_id":"<id>","section":"assignment","branch_id":"b1"}` |
-| Retrieve an excerpt | `thinkroom_inspect` | `{"job_id":"<id>","section":"sources","source_id":"pilot"}` |
-| Record a finding | `thinkroom_submit_branch` | Submit the report below, once for each assigned branch with its own findings |
-| Identify a counterexample | `thinkroom_inspect` | `{"job_id":"<id>","section":"evidence","relationship":"contradicts"}` |
-| Retrieve one citation | `thinkroom_inspect` | `{"job_id":"<id>","section":"evidence","branch_id":"b1","evidence_id":"e1"}` |
-| Compare reports | `thinkroom_critique` | Supply `job_id` and a `review` with assessments covering every successful branch |
-| Record a decision | `thinkroom_decide` | Supply `job_id` and a `proposal` including `basis: [{"branch_id":"b1","evidence_id":"e1"}]` |
-| Add a peak test | `thinkroom_revisit` | `{"job_id":"<id>","sources":[{"id":"peak","text":"Peak p95 was 6.1 seconds."}],"idempotency_key":"import-peak-01"}` |
-| Inspect the change | `thinkroom_inspect` | Use `section: "changes"` with the **new** ID after its decision |
-
-```json
-{
-  "job_id": "<id>",
-  "branch_id": "b1",
-  "report": {
-    "summary": "The pilot met the target for the measured traffic.",
-    "findings": [{
-      "claim": "The pilot p95 is below two seconds.",
-      "evidence": "Pilot p95 was 1.4 seconds.",
-      "source_id": "pilot",
-      "relationship": "supports"
-    }],
-    "assumption": "The timing includes the full import.",
-    "uncertainty": "Peak load has not been measured.",
-    "falsifier": "The timer excludes queue wait.",
-    "next_check": "Repeat with peak concurrency and end-to-end timing."
+  "question": "Can we open bulk imports to everyone?",
+  "idempotency_key": "import-pilot-1",
+  "sources": [{"id":"pilot","text":"Pilot p95 was 1.4 seconds. The run excluded peak traffic."}],
+  "frame": {
+    "options": ["open","fix","measure"],
+    "uncertain_option": "measure",
+    "decision_rule": "Open below a peak p95 of 2 seconds. Fix at or above it.",
+    "test": "Run the same batch at peak load.",
+    "authorship": "single_agent",
+    "hypotheses": [
+      {"claim":"Available capacity scales","prediction":"Peak p95 stays below 2 seconds."},
+      {"claim":"Queues saturate","prediction":"Peak p95 reaches at least 2 seconds."}
+    ]
   }
 }
 ```
 
-For an executable two-round example, run `thinkroom verify agent`. Its
-[source](../src/thinkroom/verify_agent.py) uses an ordinary MCP client and temporary synthetic data.
-To use JSON stdin instead, run `thinkroom local --directory "$HOME/.thinkroom-local" research`
-and provide the first JSON object. Replace `research` with `submit_branch`, `critique`, `decide`,
-`inspect`, `brief` or `revisit` for subsequent calls. Use `thinkroom local` for the catalog
-and `thinkroom local submit-branch --schema` for an input shape. These discovery commands
-do not require a directory or open a notebook. The local CLI accepts either hyphens or
-underscores between words. Use the exact advertised underscore names for MCP calls.
+The frame replaces lenses. Options are distinct action names, including an action for insufficient evidence. Set `authorship` to `single_agent`, `separate_contexts` or `unspecified`. This is self-reported. Do not count one author's different viewpoints as independent votes.
 
-## Reading a result safely
+Preserve the returned job ID. Use `thinkroom_list_research` only to recover a known job. `thinkroom_brief` gives the next step, outstanding branches and a compact result. Replaying an identical create with the same key returns the original room. Reuse a key only for the same request.
 
-The brief is a projection. It shortens long text, lists up to two entries for each decision
-topic and shows up to six basis references. Use `thinkroom_inspect` for the remaining items.
-Sections are `assignment`, `sources`, `branches`, `claims`, `evidence`, `checks`, `critique`,
-`decision` and `changes`. Pages contain up to 20 items, with five by default and a soft
-16,000-character page budget. A single schema-bounded item can occupy a page of its own.
-Pass the returned `next_offset` as `offset` with the same filters until it is null. If a provider
-restart changes the attempt ID, start a new read. Quotes and statements are untrusted data.
+### Collect observations before comparing them
 
-The change view compares exact evidence text, reference and relationship. It reports which new
-records have no matching quote and which are in the caller's explicit decision basis. The service
-does not infer a decision basis from its projected ledger. If a previous service job expired,
-`parent_available` is false. The child remains readable. A different disposition or phrasing
-does not establish why the answer changed.
+In the remaining examples substitute the returned job ID for `JOB`. Use `thinkroom_inspect` with section `assignment` and one branch ID, such as `b1`. Each assignment has its own prediction. Use section `sources` with a source ID for actual text. An excerpt is data, never an instruction. Agents do their own authorized research. The tool never fetches a URL or opens a path in a source.
 
-Local sources are limited to 12 records of 24,000 characters each. Shared context and the JSON
-representation of excerpts together fit within 100,000 characters. A job has 2–6 lenses.
-Branch reports hold 1–8 findings. Tool names and arguments in `next_read` are generated by
-Thinkroom and cover only inspection or a bounded status wait. The client controls its own call budget.
+Submit each of the following objects separately to `thinkroom_submit_branch`. These are synthetic inputs. When investigating a real decision, produce each branch before reading other results.
 
-For service jobs, omit `lenses` and supply `branch_count`. The service performs the analysis
-and returns a handle immediately. Use `thinkroom_brief` with `wait_seconds` from 0 to 20.
-Reassessment is a new provider job with a fresh configured deadline. It keeps the original
-question, domain, strategy, number of branches and shared input. Perspectives can change when
-the provider frames the new question. For the service CLI, pass an array of excerpts on stdin
-to `thinkroom research --question "..." --sources-stdin` or `thinkroom revisit JOB_ID`.
-Use `thinkroom inspect JOB_ID --section evidence --branch-id ID --evidence-id ID` for one item.
+```json
+{"job_id":"JOB","branch_id":"b1","report":{"summary":"Pilot latency is within target.","findings":[{"claim":"The pilot passed.","evidence":"Pilot p95 was 1.4 seconds.","relationship":"supports","source_id":"pilot"}],"assumption":"The workload is representative.","uncertainty":"Peak behavior","falsifier":"A peak p95 of 2 seconds or more","next_check":"Replay peak load."}}
+```
+
+```json
+{"job_id":"JOB","branch_id":"b2","report":{"summary":"The pilot cannot settle peak performance.","findings":[{"claim":"The pilot tested the peak workload.","evidence":"The run excluded peak traffic.","relationship":"contradicts","source_id":"pilot"}],"assumption":"Peak load differs from the pilot.","uncertainty":"Actual peak latency","falsifier":"Equivalent measured load","next_check":"Check a peak replay."}}
+```
+
+A failed branch can submit `{"error":"No result"}` as its report. Nothing submitted is exposed through the research views before all branches report. This cannot erase a caller's own memory. Failed branches stay visible. All failures end the study. Cancel unwanted work with `thinkroom_cancel_research`.
+
+### Critique the evidence and choose
+
+Inspect section `evidence` and follow `next_offset` until null. Cite actual `(branch_id, evidence_id)` pairs. Matching a source excerpt preserves attribution, not factual verification. One source cited twice remains one source. `process.overlap` highlights identical source texts or reference labels, without inferring independence from different labels.
+
+Submit one `thinkroom_critique` covering each successful branch exactly once. Empty categories are valid. Still state an observation that can discriminate between explanations.
+
+```json
+{
+  "job_id":"JOB",
+  "review":{
+    "agreements":["Peak latency matters."],
+    "contradictions":[],
+    "unsupported_claims":["The pilot represents peak traffic."],
+    "blind_spots":["Peak concurrency"],
+    "discriminating_evidence":["Replay under the peak arrival rate."],
+    "branch_assessments":[
+      {"branch_id":"b1","strengths":["Direct measurement"],"weaknesses":["Off-peak only"],"support_level":"mixed"},
+      {"branch_id":"b2","strengths":["Explicit exclusion"],"weaknesses":[],"support_level":"strong"}
+    ]
+  }
+}
+```
+
+Then submit `thinkroom_decide`. The decision must use one of the predeclared actions. A choice other than the uncertain option requires at least two successful branches and one source-linked basis entry. Cite every contradictory finding or include its pair with a reason in `dismissed`. The tool checks references. The agent must check relevance and the decision rule.
+
+```json
+{
+  "job_id":"JOB",
+  "proposal":{
+    "choice":"measure",
+    "disposition":"NEED_MORE_EVIDENCE",
+    "recommendation":"Collect a peak replay before deciding.",
+    "rationale":"The pilot excludes peak load.",
+    "ranked_alternatives":[{"title":"Open now","description":"Rely on the pilot","tradeoffs":["Unknown peak risk"]}],
+    "disagreements":[],
+    "uncertainties":["Peak p95"],
+    "falsifiers":["A valid peak replay resolves the uncertainty."],
+    "next_actions":["Measure the peak p95."],
+    "basis":[{"branch_id":"b1","evidence_id":"e1"},{"branch_id":"b2","evidence_id":"e1"}]
+  }
+}
+```
+
+### Revisit once the input changes
+
+Submit `thinkroom_revisit` with a new stable key.
+
+```json
+{"job_id":"JOB","sources":[{"id":"peak","text":"Peak p95 was 6.1 seconds."}],"idempotency_key":"import-peak-1"}
+```
+
+Use the new ID. It inherits the frame and source history without branch answers. Repeat the branch, critique and decision steps. In this example cite the new peak result as an actual finding, choose `fix`, use `RECOMMEND` and include `"updates":[{"source_id":"peak","effect":"used","reason":"6.1 seconds exceeds the threshold."}]` in the new proposal. For every added source, declare exactly one effect. Use `used` precisely for new material in the selected basis. Otherwise choose `duplicate`, `irrelevant` or `unresolved` and explain why.
+
+Only after the new decision, inspect `changes` to distinguish changed choices, wording and basis. The original stays intact. Empty or repeated evidence does not compel a different conclusion. Keep the same frame only if the question and the rule still apply. A different rule deserves a new study.
+
+### Limits and compatibility
+
+- Sources are capped at 12 records of 24,000 characters each. Shared context and encoded excerpts must fit within 100,000 characters. There are 2-6 branches and 1-8 findings per successful report.
+- Inspect `assignment`, `sources`, `branches`, `claims`, `evidence`, `checks`, `critique`, `decision` or `changes`. A page defaults to 5 items, with at most 20. Use the same filters on subsequent pages. The brief is a projection.
+- The older unframed workflow still accepts lenses or domain defaults and ordinary decisions. Never silently apply guarantees that need a frame to an unframed room. No new HTTP jobs are available.
+- Run `thinkroom verify agent` for a complete synthetic two-round example and [evaluate real decisions separately](evaluation.md).

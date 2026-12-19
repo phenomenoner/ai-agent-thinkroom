@@ -10,11 +10,13 @@ from uuid import uuid4
 
 from pydantic import Field, ValidationError
 
+from .decision import DecisionFrame, Resolution
+from .decision import EvidenceRef as EvidenceRef
+from .decision import RoomError as RoomError
 from .evidence import citation, ledger_for
 from .packs import get_pack
 from .schemas import (
     AttemptRecordV1,
-    BoundedId,
     BoundedText,
     BranchOutputV1,
     ClaimV1,
@@ -42,10 +44,6 @@ from .schemas import (
 TERMINAL = {JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED}
 
 
-class RoomError(ValueError):
-    """A public, content-free error code."""
-
-
 class Finding(StrictModel):
     claim: str = Field(min_length=1, max_length=2000)
     evidence: Annotated[VerbatimText, Field(max_length=2000)]
@@ -66,13 +64,22 @@ class Failure(StrictModel):
     error: BoundedText
 
 
-class EvidenceRef(StrictModel):
-    branch_id: BoundedId
-    evidence_id: BoundedId
-
-
-class Decision(DecisionContent):
+class Decision(DecisionContent, Resolution):
     basis: list[EvidenceRef] = Field(min_length=1, max_length=48)
+
+
+def _receipt(item: StrictModel) -> str:
+    # Legacy decisions did not have the optional resolution keys.
+    data = item.model_dump(mode="json")
+    if (
+        isinstance(item, Decision)
+        and item.choice is None
+        and not item.updates
+        and not item.dismissed
+    ):
+        for key in Resolution.model_fields:
+            del data[key]
+    return fingerprint(data)
 
 
 def fingerprint(data: object) -> str:
@@ -160,6 +167,9 @@ class Room(StrictModel):
 
     schema_version: Literal[1] = 1
     detail: ResearchDetail
+    decision_frame: DecisionFrame | None = None
+    added_source_ids: list[str] = Field(default_factory=list, max_length=12)
+    resolution: Resolution | None = None
     receipts: dict[str, str] = Field(default_factory=dict)
     basis: list[EvidenceRef] = Field(default_factory=list)
 
@@ -170,6 +180,8 @@ class Room(StrictModel):
         lenses: list[str] | None,
         *,
         inherited: list[PerspectiveV1] | None = None,
+        frame: DecisionFrame | None = None,
+        added_source_ids: list[str] | None = None,
     ) -> Room:
         pack = get_pack(request.domain)
         now = datetime.now(UTC)
@@ -204,7 +216,7 @@ class Room(StrictModel):
             ),
             perspectives=inherited if inherited is not None else _lenses(request, lenses),
         )
-        room = cls(detail=detail)
+        room = cls(detail=detail, decision_frame=frame, added_source_ids=added_source_ids or [])
         room._transition(JobState.ROLLING_OUT)
         return room
 
@@ -232,7 +244,7 @@ class Room(StrictModel):
     def _replay(self, key: str, item: StrictModel, phase: JobState) -> bool:
         existing = self.receipts.get(key)
         if existing is not None:
-            if existing != fingerprint(item.model_dump(mode="json")):
+            if existing != _receipt(item):
                 raise RoomError("RESULT_CONFLICT")
             return True
         if self.detail.state != phase:
@@ -240,7 +252,7 @@ class Room(StrictModel):
         return False
 
     def _record(self, key: str, item: StrictModel) -> None:
-        self.receipts[key] = fingerprint(item.model_dump(mode="json"))
+        self.receipts[key] = _receipt(item)
         self.detail.updated_at = datetime.now(UTC)
 
     def branch(self, branch_id: str, report: BranchReport | Failure) -> None:
@@ -289,15 +301,22 @@ class Room(StrictModel):
         selected = {(item.branch_id, item.evidence_id) for item in proposal.basis}
         if len(selected) != len(proposal.basis) or not selected <= available:
             raise RoomError("UNKNOWN_EVIDENCE")
+        proposal.check(
+            self.decision_frame, proposal.disposition, successful, selected, self.added_source_ids
+        )
         assert d.attempt_id and d.critique_id
         d.synthesis = SynthesisOutputV1(
-            **proposal.model_dump(exclude={"basis", "uncertainties"}),
+            **proposal.model_dump(exclude={"basis", "uncertainties", *Resolution.model_fields}),
             uncertainties=uncertainties,
             source_attempt_id=d.attempt_id,
             consumed_branch_ids=[bid for bid, _ in successful],
             consumed_critique_id=d.critique_id,
             evidence_ledger=ledger,
         )
+        if self.decision_frame:
+            self.resolution = Resolution(
+                choice=proposal.choice, dismissed=proposal.dismissed, updates=proposal.updates
+            )
         self.basis = proposal.basis
         self._record("decision", proposal)
         d.completion_status = "complete" if len(successful) == d.request.branch_count else "partial"

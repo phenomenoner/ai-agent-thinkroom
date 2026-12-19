@@ -1,11 +1,11 @@
 {
   "schema_version": "1",
-  "bundle_version": "0.3.0",
-  "product_version": "0.3.0",
+  "bundle_version": "0.4.0",
+  "product_version": "0.4.0",
   "entries": [
     {
       "path": "thinkroom-install/SKILL.md",
-      "sha256": "957220bea8a204bcddd54b5263fae2259f4d9fd136e51d23f61e758a7062e29d"
+      "sha256": "f3df840eedeb7f35953b2d57b674c4615df83328d4d4a8b029976e86aa814c37"
     },
     {
       "path": "thinkroom-install/agents/openai.yaml",
@@ -13,7 +13,7 @@
     },
     {
       "path": "thinkroom-operate/SKILL.md",
-      "sha256": "9d04b176bcaedc7525e3cf56b2bd666b660ad55d5b6ca0351f1a3cbe447434bb"
+      "sha256": "0dc7e51a98ba65046b6047cfcb30b7cfe87543e23f7fd8664d7a8cea3620af57"
     },
     {
       "path": "thinkroom-operate/agents/openai.yaml",
@@ -21,7 +21,7 @@
     },
     {
       "path": "thinkroom-trigger/SKILL.md",
-      "sha256": "66e49151e616a6db302c70574ac3f585f0081b2ae02d6a8b656a5dfc71d907ba"
+      "sha256": "9282e2965c20d1bad119d9e2f74db3d5aa0139a751289fd82b7a71cb6187d156"
     },
     {
       "path": "thinkroom-trigger/agents/openai.yaml",

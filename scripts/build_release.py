@@ -67,6 +67,35 @@ def _materialize_trusted_uv(source: Path, directory: Path) -> Path:
     return destination
 
 
+_LOCAL_MODULES = {
+    "__init__",
+    "__main__",
+    "agent_tools",
+    "agent_views",
+    "cli",
+    "database_paths",
+    "decision",
+    "evaluation",
+    "evidence",
+    "local",
+    "mcp",
+    "notebook_journal",
+    "packs",
+    "rooms",
+    "schemas",
+    "skills",
+    "sqlite_files",
+    "verification",
+    "verify_agent",
+}
+
+
+def _validate_local_modules(names: list[str], prefix: str) -> None:
+    actual = {n.removeprefix(prefix) for n in names if n.startswith(prefix) and n.endswith(".py")}
+    if actual != {f"{name}.py" for name in _LOCAL_MODULES}:
+        raise ValueError("unexpected runtime module inventory")
+
+
 def _validate_wheel(path: Path) -> None:
     try:
         with zipfile.ZipFile(path) as archive:
@@ -74,6 +103,7 @@ def _validate_wheel(path: Path) -> None:
                 raise ValueError
             infos = archive.infolist()
             names = [info.filename for info in infos]
+            _validate_local_modules(names, "thinkroom/")
             if any(
                 name.startswith("/") or ".." in Path(name).parts or name.endswith("/")
                 for name in names
@@ -85,7 +115,7 @@ def _validate_wheel(path: Path) -> None:
             if len(metadata) != 1 or len(wheel) != 1 or len(records) != 1:
                 raise ValueError
             metadata_text = archive.read(metadata[0]).decode("utf-8")
-            if "Name: thinkroom\n" not in metadata_text or "Version: 0.3.0\n" not in metadata_text:
+            if "Name: thinkroom\n" not in metadata_text or "Version: 0.4.0\n" not in metadata_text:
                 raise ValueError
             rows = list(csv.reader(io.StringIO(archive.read(records[0]).decode("utf-8"))))
             record = {row[0]: row[1:] for row in rows if len(row) == 3}
@@ -115,7 +145,7 @@ def _validate_sdist(path: Path) -> None:
                 raise ValueError
             names = [member.name for member in members]
             roots = {Path(name).parts[0] for name in names if Path(name).parts}
-            if roots != {"thinkroom-0.3.0"}:
+            if roots != {"thinkroom-0.4.0"}:
                 raise ValueError
             if any(
                 name.startswith("/")
@@ -124,17 +154,18 @@ def _validate_sdist(path: Path) -> None:
                 for name, member in zip(names, members, strict=True)
             ):
                 raise ValueError
+            _validate_local_modules(list(names), "thinkroom-0.4.0/src/thinkroom/")
             required = {
-                "thinkroom-0.3.0/pyproject.toml",
-                "thinkroom-0.3.0/PKG-INFO",
+                "thinkroom-0.4.0/pyproject.toml",
+                "thinkroom-0.4.0/PKG-INFO",
             }
             if not required.issubset(names):
                 raise ValueError
-            pkg = archive.extractfile("thinkroom-0.3.0/PKG-INFO")
+            pkg = archive.extractfile("thinkroom-0.4.0/PKG-INFO")
             if pkg is None:
                 raise ValueError
             metadata = pkg.read().decode("utf-8")
-            if "Name: thinkroom\n" not in metadata or "Version: 0.3.0\n" not in metadata:
+            if "Name: thinkroom\n" not in metadata or "Version: 0.4.0\n" not in metadata:
                 raise ValueError
     except (OSError, UnicodeError, ValueError, tarfile.TarError) as exc:
         raise RuntimeError("invalid release artifact") from exc

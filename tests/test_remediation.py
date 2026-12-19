@@ -3123,12 +3123,13 @@ async def test_rest_location_and_terminal_idempotent_replay(tmp_path):
         await service.stop()
 
 
-def test_container_context_is_allowlisted_nonroot_and_healthchecked():
+def test_old_container_example_stays_out_of_the_local_product():
     from pathlib import Path
 
     root = Path(__file__).parents[1]
     ignore = (root / ".dockerignore").read_text().splitlines()
-    dockerfile = (root / "Dockerfile").read_text()
+    assert not (root / "Dockerfile").exists()
+    dockerfile = (root / "tests/fixtures/Dockerfile.v0.3").read_text()
     assert ignore[0] == "**"
     assert "!uv.lock" in ignore
     assert "!.env" not in ignore and "!.git" not in ignore
@@ -3365,7 +3366,7 @@ def test_cli_serve_injects_explicit_settings_without_import_time_app(monkeypatch
     from typer.testing import CliRunner
 
     import thinkroom.api as api_module
-    import thinkroom.cli as cli_module
+    import thinkroom.legacy_cli as cli_module
 
     captured = {}
 
@@ -3491,7 +3492,9 @@ async def test_official_mcp_client_interoperability():
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
-    parameters = StdioServerParameters(command=sys.executable, args=["-m", "thinkroom", "mcp"])
+    parameters = StdioServerParameters(
+        command=sys.executable, args=["-m", "thinkroom.legacy_cli", "mcp"]
+    )
     async with stdio_client(parameters) as (reader, writer):
         async with ClientSession(reader, writer) as session:
             await session.initialize()
@@ -3549,7 +3552,7 @@ async def test_mcp_client_maps_oversized_request_to_invalid_argument():
     try:
         parameters = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "thinkroom", "mcp"],
+            args=["-m", "thinkroom.legacy_cli", "mcp"],
             env={
                 **os.environ,
                 "THINKROOM_ENDPOINT": f"http://127.0.0.1:{server.server_port}",
@@ -4124,7 +4127,7 @@ def test_skills_projection_rolls_back_write_and_delete_failures(tmp_path, monkey
 
 
 def test_sdk_typed_error_and_mcp_error_mapping(monkeypatch):
-    from thinkroom.mcp import thinkroom_get_research
+    from thinkroom.legacy_mcp import thinkroom_get_research
     from thinkroom.sdk import ThinkroomClient, ThinkroomError
 
     request = httpx.Request("GET", "http://test/api/v1/research/missing")
@@ -4149,7 +4152,7 @@ def test_sdk_typed_error_and_mcp_error_mapping(monkeypatch):
 def test_sdk_and_cli_scrub_hostile_remote_errors(monkeypatch):
     from typer.testing import CliRunner
 
-    from thinkroom.cli import app
+    from thinkroom.legacy_cli import app
     from thinkroom.sdk import ThinkroomClient, ThinkroomError
 
     secret = "sk-hostile-secret-value"
@@ -4896,7 +4899,7 @@ async def test_service_rejects_malformed_existing_sqlite_schema(tmp_path):
 async def test_api_sdk_and_mcp_scrub_unexpected_transport_errors(tmp_path, monkeypatch):
     from mcp.server.fastmcp.exceptions import ToolError
 
-    from thinkroom import mcp as mcp_module
+    from thinkroom import legacy_mcp as mcp_module
     from thinkroom import sdk as sdk_module
     from thinkroom.sdk import ThinkroomClient, ThinkroomError
 
@@ -5060,7 +5063,7 @@ async def test_api_and_mcp_scrub_unexpected_typed_exception_text(tmp_path):
 
     from mcp.server.fastmcp.exceptions import ToolError
 
-    from thinkroom.mcp import _mcp_call
+    from thinkroom.legacy_mcp import _mcp_call
     from thinkroom.sdk import ThinkroomError
 
     service = ThinkroomService(
@@ -5688,7 +5691,7 @@ def test_skills_known_profiled_receipt_migrates_directly(version, tmp_path):
     assert install(target) == planned
     assert {item["classification"] for item in skill_status(target)} == {"EXACT"}
     receipt = json.loads((target / ".thinkroom/skills-receipt-v1.json").read_text())
-    assert receipt["bundle_version"] == "0.3.0"
+    assert receipt["bundle_version"] == "0.4.0"
     assert len(receipt["files"]) == 6
 
 
@@ -6107,7 +6110,7 @@ def test_repository_direct_open_cannot_create_a_missing_database_parent(tmp_path
 def test_mcp_invalid_cursor_is_mapped_to_invalid_argument():
     from mcp.server.fastmcp.exceptions import ToolError
 
-    from thinkroom.mcp import _mcp_call
+    from thinkroom.legacy_mcp import _mcp_call
     from thinkroom.sdk import ThinkroomError
 
     def invalid_cursor():
@@ -6201,7 +6204,7 @@ async def test_oversized_numeric_host_port_returns_fixed_invalid_host(tmp_path, 
 def test_cli_list_forwards_cursor_for_pagination(monkeypatch):
     from typer.testing import CliRunner
 
-    import thinkroom.cli as cli_module
+    import thinkroom.legacy_cli as cli_module
 
     captured = {}
 
@@ -6243,7 +6246,7 @@ def test_sdk_research_forwards_idempotency_key_as_header_only(monkeypatch):
 def test_cli_research_forwards_idempotency_key(monkeypatch):
     from typer.testing import CliRunner
 
-    import thinkroom.cli as cli_module
+    import thinkroom.legacy_cli as cli_module
 
     captured = {}
 
@@ -6261,7 +6264,7 @@ def test_cli_research_forwards_idempotency_key(monkeypatch):
 
 
 def test_mcp_research_forwards_idempotency_key(monkeypatch):
-    import thinkroom.mcp as mcp_module
+    import thinkroom.legacy_mcp as mcp_module
 
     captured = {}
 
@@ -6303,7 +6306,7 @@ def test_skills_uninstall_rejects_dangling_target_symlink(tmp_path):
 def test_stable_error_projection_and_openapi_are_complete(tmp_path):
     from mcp.server.fastmcp.exceptions import ToolError
 
-    from thinkroom.mcp import _mcp_call
+    from thinkroom.legacy_mcp import _mcp_call
     from thinkroom.sdk import ThinkroomError, _project_remote_error
 
     assert _project_remote_error(

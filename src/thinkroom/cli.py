@@ -3,28 +3,17 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, TypeVar, cast
+from typing import Annotated, Any
 
 import typer
-import uvicorn
-from pydantic import ValidationError
 
-from .agent_views import Section
-from .api import create_app
-from .config import Settings
-from .schemas import Revisit
-from .sdk import ThinkroomClient, ThinkroomError
-from .service import ThinkroomService
-
-app = typer.Typer(help="Thinkroom AI research")
+app = typer.Typer(help="Local decisions for AI agents")
 skills_app = typer.Typer(help="Manage Agent Skills")
 verify_app = typer.Typer(help="Verify an installed Thinkroom runtime")
 app.add_typer(skills_app, name="skills")
 app.add_typer(verify_app, name="verify")
-_T = TypeVar("_T")
 
 
 class AgentProfile(StrEnum):
@@ -52,125 +41,6 @@ def _skills_target(target: str | None, profile: AgentProfile | None) -> str:
     return str(hermes_home / "skills")
 
 
-def _remote(operation: Callable[[], _T]) -> _T:  # noqa: UP047
-    try:
-        return operation()
-    except ThinkroomError as exc:
-        typer.echo(str(exc), err=True)
-        raise typer.Exit(code=1) from None
-
-
-@app.command()
-def research(
-    question: str = typer.Option(..., "--question"),
-    context: str | None = None,
-    domain: str = "generic",
-    branch_count: int = 3,
-    idempotency_key: str | None = None,
-    endpoint: str | None = None,
-    sources_stdin: bool = typer.Option(
-        False, "--sources-stdin", help="Read an array of source excerpts from standard input."
-    ),
-) -> None:
-    extra = {"sources": _read_sources()} if sources_stdin else {}
-    print(
-        json.dumps(
-            _remote(
-                lambda: ThinkroomClient(endpoint).research(
-                    question,
-                    context=context,
-                    domain=domain,
-                    branch_count=branch_count,
-                    **extra,
-                    idempotency_key=idempotency_key,
-                )
-            ),
-            indent=2,
-        )
-    )
-
-
-@app.command("get")
-def get(job_id: str, endpoint: str | None = None) -> None:
-    print(json.dumps(_remote(lambda: ThinkroomClient(endpoint).get(job_id)), indent=2))
-
-
-@app.command("list")
-def list_jobs(endpoint: str | None = None, limit: int = 20, cursor: str | None = None) -> None:
-    print(
-        json.dumps(
-            _remote(lambda: ThinkroomClient(endpoint).list(limit=limit, cursor=cursor)), indent=2
-        )
-    )
-
-
-@app.command()
-def cancel(job_id: str, endpoint: str | None = None) -> None:
-    print(json.dumps(_remote(lambda: ThinkroomClient(endpoint).cancel(job_id)), indent=2))
-
-
-@app.command()
-def serve(host: str | None = None, port: int | None = None) -> None:
-    overrides: dict[str, object] = {}
-    if host is not None:
-        overrides["host"] = host
-    if port is not None:
-        overrides["port"] = port
-    settings = Settings.from_env(**overrides)
-    uvicorn.run(create_app(ThinkroomService(settings)), host=settings.host, port=settings.port)
-
-
-@app.command()
-def capabilities(endpoint: str | None = None) -> None:
-    """Check the service mode and limits without spending a model call."""
-    print(json.dumps(_remote(ThinkroomClient(endpoint).capabilities), ensure_ascii=False))
-
-
-@app.command()
-def brief(
-    job_id: str, wait_seconds: int = typer.Option(0, min=0, max=20), endpoint: str | None = None
-) -> None:
-    """Read a compact brief. Waiting never cancels the job."""
-    print(
-        json.dumps(
-            _remote(lambda: ThinkroomClient(endpoint).brief(job_id, wait_seconds)),
-            ensure_ascii=False,
-        )
-    )
-
-
-@app.command("inspect")
-def inspect_job(
-    job_id: str,
-    section: str = typer.Option(...),
-    branch_id: str | None = None,
-    evidence_id: str | None = None,
-    source_id: str | None = None,
-    relationship: str | None = None,
-    offset: int = 0,
-    limit: int = 5,
-    endpoint: str | None = None,
-) -> None:
-    """Read one page of branches, evidence, checks, critique, decision or changes."""
-    print(
-        json.dumps(
-            _remote(
-                lambda: ThinkroomClient(endpoint).inspect(
-                    job_id,
-                    cast(Section, section),
-                    branch_id=branch_id,
-                    evidence_id=evidence_id,
-                    source_id=source_id,
-                    relationship=relationship,
-                    offset=offset,
-                    limit=limit,
-                )
-            ),
-            ensure_ascii=False,
-        )
-    )
-
-
 def _read_json() -> Any:
     data = sys.stdin.buffer.read(1_000_001)
     if len(data) > 1_000_000:
@@ -179,29 +49,6 @@ def _read_json() -> Any:
         return json.loads(data)
     except (ValueError, RecursionError):
         raise typer.BadParameter("INVALID_ARGUMENT: expected JSON on stdin") from None
-
-
-def _read_sources() -> list[dict[str, Any]]:
-    try:
-        return Revisit(sources=_read_json()).model_dump(mode="json")["sources"]
-    except ValidationError:
-        raise typer.BadParameter("INVALID_ARGUMENT: invalid source list") from None
-
-
-@app.command()
-def revisit(job_id: str, idempotency_key: str | None = None, endpoint: str | None = None) -> None:
-    """Start a fresh assessment with an array of additional sources on stdin."""
-    sources = _read_sources()
-    print(
-        json.dumps(
-            _remote(
-                lambda: ThinkroomClient(endpoint).revisit(
-                    job_id, sources, idempotency_key=idempotency_key
-                )
-            ),
-            ensure_ascii=False,
-        )
-    )
 
 
 @app.command()
@@ -255,12 +102,12 @@ def mcp(
         ),
     ] = None,
 ) -> None:
-    """Run the stdio server. By default it connects to the configured research service."""
+    """Run a local stdio server. The default directory is ~/.thinkroom-local."""
     from .local import NotebookOpenError
     from .mcp import run_stdio
 
     try:
-        run_stdio(local)
+        run_stdio(local if local is not None else Path.home() / ".thinkroom-local")
     except NotebookOpenError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from None
@@ -295,6 +142,32 @@ def skills_uninstall(
 
     uninstall(_skills_target(target, profile))
     print("uninstalled")
+
+
+@app.command()
+def evaluate(
+    key: Annotated[Path, typer.Option("--key", help="Sealed answer key (JSONL).")],
+    runs: Annotated[Path, typer.Option("--runs", help="One row per case, update, repeat and arm.")],
+    baseline: str = "direct",
+    candidate: str = "thinkroom",
+    repeats: Annotated[int, typer.Option(min=1, max=100)] = 1,
+) -> None:
+    """Compare two matched sets of decisions offline. Never starts an agent."""
+    from .evaluation import Episode, Trial, compare, parse_rows
+
+    try:
+        with key.open(encoding="utf-8-sig") as source:
+            answers = parse_rows(source, Episode)
+        with runs.open(encoding="utf-8-sig") as source:
+            trials = parse_rows(source, Trial)
+        report = compare(answers, trials, baseline, candidate, repeats)
+    except (ValueError, OSError, RecursionError):
+        typer.echo(
+            "EVALUATION_INVALID: check the schemas, arms, conditions and complete paired coverage.",
+            err=True,
+        )
+        raise typer.Exit(code=1) from None
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
 
 
 @verify_app.command("agent")

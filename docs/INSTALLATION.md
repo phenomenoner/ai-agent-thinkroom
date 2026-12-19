@@ -1,170 +1,60 @@
-# Installation and agent integration
+# Install and update Thinkroom locally
 
-One package supports Codex, Hermes and other stdio clients. Choose who performs the research before selecting the host registration.
+Use one trusted Linux user or a WSL distribution, Python 3.12+ and uv. The Windows desktop host can launch the WSL executable directly. A notebook must be in a native Linux directory under the user's control. Use mode 0700. Do not store it on a Windows mount, in a repository or inside the replaceable virtual environment.
 
-## Agent-operated notebook
+## Install a release
 
-For a Linux or WSL installation, choose a new private directory on a native Linux filesystem.
-Keep it separate from the service database. Existing directories must be owned by the effective
-user with no group or other access. The command can create the last directory under a trusted parent.
-The notebook persists after the agent exits. It does not listen on a port or start a provider.
+Download the [six matching assets](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.0) into a new private directory. The archive and checksums are included. Verify the release identity separately before trusting any verifier.
 
 ```bash
-uv sync --locked --all-extras --dev
-uv run thinkroom verify agent
-codex mcp add thinkroom_local -- "$PWD/.venv/bin/thinkroom" mcp --local "$HOME/.thinkroom-local"
+sha256sum -c SHA256SUMS
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
+uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.0-py3-none-any.whl
+.venv/bin/python verify_locked_runtime.py uv.lock --write-manifest installed.json
+.venv/bin/python verify_locked_runtime.py uv.lock --manifest installed.json
+. .venv/bin/activate
+thinkroom verify package
+thinkroom verify process
+thinkroom verify agent
 ```
 
-With a wheel installation, use the installed executable's absolute path. For other hosts configure
-that executable with the argument array `["mcp", "--local", "/absolute/private/directory"]`.
-Choose a distinct registration name from any existing provider connection. Start a fresh session,
-discover the tools and confirm that `thinkroom_capabilities` returns `mode: local` and
-`provider_requests: false`. In this mode the host supplies findings. The profile commands below
-install the same three skills for both modes.
+If you use the source checkout, run `uv sync --locked --all-extras --dev` and prefix the CLI with `uv run`. Source-only dependencies support historical compatibility tests. They are unnecessary for a production install.
 
-For jobs handled by the existing provider service, follow the remaining service instructions.
+## Connect an agent
 
-## Provider service topology
+Choose one registration. Replace the example paths, distribution and account with the actual values. The parent directory must exist. The notebook may be created on first use. A plain `thinkroom mcp` uses `~/.thinkroom-local`.
 
-```text
-Codex App / CLI / IDE                    Hermes Agent
-  Skills: $HOME/.agents/skills             Skills: $HERMES_HOME/skills
-  MCP: ~/.codex/config.toml                 MCP: Hermes profile registry
-              \                              /
-               +---- Thinkroom stdio MCP ---+
-                            |
-                 loopback Thinkroom service
-                            |
-              Prime Agent invocation-local RPC
-                            |
-                   one native RLM child
+On Linux, register the installed command directly.
+
+```toml
+[mcp_servers.thinkroom]
+command = "/absolute/path/to/.venv/bin/thinkroom"
+args = ["mcp", "--local", "/absolute/private/decisions"]
+startup_timeout_sec = 60
 ```
 
-In service mode, the host is a client of Thinkroom. The service owns the provider calls and the research lifecycle. For Prime, native RLM runs inside `PrimeAgentBackend`. A service call to `thinkroom_capabilities` identifies the configured backend. Never treat the scripted backend as a research result.
+On Windows, launch the same command through WSL.
 
-## 1. Install the common runtime
-
-For source evaluation:
-
-```bash
-uv lock --check
-uv sync --locked --all-extras --dev
-install -d -m 0700 .data
+```toml
+[mcp_servers.thinkroom]
+command = "wsl.exe"
+args = ["-d", "Ubuntu-24.04", "--exec", "/home/example/thinkroom/.venv/bin/thinkroom", "mcp", "--local", "/home/example/decisions"]
+startup_timeout_sec = 60
 ```
 
-For a production release, download the wheel, `requirements-production.txt`, `uv.lock`, and `verify_locked_runtime.py` from the same GitHub Release. Install the hash-locked dependency closure first and the wheel with `--no-deps`, as described in the README. A source checkout or an ordinary dependency-resolving wheel install is not the release-authorized production closure.
+Restart the affected server in the [host's MCP settings](https://developers.openai.com/codex/mcp/). Check a fresh conversation if it still shows a cached inventory. Confirm `thinkroom_capabilities` reports version 0.4.0, local mode, readiness, decision frames and no provider requests. Look for ten tools, including submit, critique and decide. Reopen the desktop application only if a fresh connection is still stale.
 
-Set the service backend before starting `thinkroom serve`:
+## Skills
 
-```bash
-export THINKROOM_BACKEND=prime_agent
-export THINKROOM_PRIME_AGENT_EXECUTABLE=/absolute/path/to/prime-agent
-export THINKROOM_PRIME_AGENT_PROVIDER=openai-codex
-export THINKROOM_MAX_CONCURRENCY=1
-export THINKROOM_ROLLOUT_PROVIDER_CONCURRENCY=1
-export THINKROOM_JOB_SOFT_TIMEOUT_SECONDS=900
-export THINKROOM_BACKEND_TIMEOUT_SECONDS=180
-export THINKROOM_JOB_TIMEOUT_SECONDS=1200
-```
+On a Linux host run `thinkroom skills status --profile codex`, then `thinkroom skills install --profile codex` for the managed user directory. The Codex profile uses `~/.agents/skills`. Choose `--profile hermes` for a Hermes profile or `--target /absolute/skills/root` instead of a profile. The secure Linux installer checks receipts and file identity before replacing known versions. Preserve local customizations. Uninstall only the matching managed files with `thinkroom skills uninstall` and the same selector. An installation inside WSL does not install Skills into a Windows desktop profile. On a separate host, review and copy the three directories under [bundled_skills](../src/thinkroom/bundled_skills) into its own approved Skill location, keeping backups and avoiding duplicate providers.
 
-Prime Agent owns provider authentication and refreshes its own credentials. Thinkroom does not copy provider tokens. The v0.2 RLM path was exercised with Prime Agent 0.8.1. Other versions require the focused adapter suite and a real-provider smoke; Prime Agent 0.8.0 is not a release-supported RLM baseline.
+## Upgrade and recover
 
-Start and verify the loopback service:
+1. Read the current capability response and identify the actual notebook location. Stop new writes and disconnect old clients. Keep the exact old executable, host settings, Skill files and notebook folder together with its journals.
+2. Make a consistent separate copy under a private Linux parent. Never point the notebook at an HTTP service database. Service jobs remain with [v0.3.0](legacy-service.md).
+3. Install the new wheel in a separate environment. Run all three verification commands. Open the copy, check a known study and compare its ID, state and evidence. Exercise a new framed decision on a temporary notebook.
+4. Point the one active registration at the accepted executable and notebook. Disable duplicate registrations. Check the server version and a known study from a fresh host connection. Treat old conversations as stale until checked.
+5. If validation fails, disconnect new writers and preserve their data. Restore the previous configuration, environment and matching old copy. Never run an older writer against upgraded data. Reconcile any new decisions before retrying.
 
-```bash
-uv run thinkroom serve
-curl --fail --silent --show-error --noproxy '*' \
-  -H 'Host: 127.0.0.1:8787' \
-  http://127.0.0.1:8787/health/ready
-```
-
-Use the installed binary's absolute path instead of `uv run` in persistent MCP registrations and production services.
-
-## 2A. Codex App profile
-
-On Windows, configure the Codex App agent environment to **Windows Subsystem for Linux**, restart the app, and keep the Thinkroom runtime and database on a Linux/POSIX filesystem. Native Windows and DrvFS database paths are outside the Thinkroom production custody claim.
-
-Install the common skills bundle into Codex's user skill root:
-
-```bash
-thinkroom skills install --profile codex
-thinkroom skills status --profile codex
-```
-
-This resolves to `$HOME/.agents/skills` and installs optional `agents/openai.yaml` UI metadata for Codex App without forking the skill instructions.
-
-Register the local stdio MCP server from Codex CLI in the same WSL environment:
-
-```bash
-codex mcp add thinkroom \
-  --env THINKROOM_ENDPOINT=http://127.0.0.1:8787 \
-  -- /absolute/path/to/thinkroom mcp
-codex mcp list
-```
-
-The Windows Codex App uses `%USERPROFILE%\.codex`; Codex CLI inside WSL uses Linux `~/.codex` by default. To make the WSL command update the Windows App's shared configuration, point `CODEX_HOME` at the mounted Windows Codex home for that command:
-
-```bash
-CODEX_HOME=/mnt/c/Users/<windows-user>/.codex \
-  codex mcp add thinkroom \
-  --env THINKROOM_ENDPOINT=http://127.0.0.1:8787 \
-  -- /absolute/path/to/thinkroom mcp
-```
-
-Start a new Codex chat after changing skills or MCP configuration. Keep the agent in WSL mode so the registered Linux executable path is meaningful.
-
-## 2B. Hermes Agent profile
-
-Select one Hermes profile before running either the Skills or MCP commands. Do not rely on Hermes's sticky active-profile state.
-
-For the default profile, make both sides explicit:
-
-```bash
-unset HERMES_HOME
-thinkroom skills install --profile hermes
-thinkroom skills status --profile hermes
-hermes --profile default mcp add thinkroom \
-  --command /absolute/path/to/thinkroom \
-  --env THINKROOM_ENDPOINT=http://127.0.0.1:8787 \
-  --args mcp
-hermes --profile default mcp test thinkroom
-```
-
-For a named profile, bind the filesystem home and Hermes registry to the same name:
-
-```bash
-export HERMES_PROFILE=<profile-name>
-export HERMES_HOME="$HOME/.hermes/profiles/$HERMES_PROFILE"
-thinkroom skills install --profile hermes
-thinkroom skills status --profile hermes
-hermes --profile "$HERMES_PROFILE" mcp add thinkroom \
-  --command /absolute/path/to/thinkroom \
-  --env THINKROOM_ENDPOINT=http://127.0.0.1:8787 \
-  --args mcp
-hermes --profile "$HERMES_PROFILE" mcp test thinkroom
-```
-
-The Thinkroom profile resolves to `$HERMES_HOME/skills`; when `HERMES_HOME` is unset it defaults to `~/.hermes/skills`. A configured `HERMES_HOME` must be a non-empty absolute path. `--args` must remain last in `hermes mcp add`.
-
-Select the tools appropriate to the profile, then start a fresh Hermes session or reload MCP discovery.
-
-## 2C. Custom or repository-local profile
-
-The installer remains agent-neutral. Use an explicit target when a host uses another compatible Agent Skills root:
-
-```bash
-thinkroom skills install --target /absolute/skill/root
-thinkroom skills status --target /absolute/skill/root
-```
-
-Exactly one of `--profile` or `--target` is required. Installation remains receipt-owned, idempotent, and fail-closed on unmanaged or diverged files.
-
-## 3. Verification and claim boundary
-
-1. Read back skill status; every managed path must be `EXACT`.
-2. Probe the host's MCP registry (`codex mcp list` or `hermes --profile <name> mcp test thinkroom`).
-3. Run `thinkroom verify package`, `thinkroom verify agent` and `thinkroom verify process` from the installed wheel.
-4. Run `scripts/smoke_prime_backend.py` and `scripts/smoke_prime_e2e.py` against the exact installed runtime for the Prime/RLM claim.
-5. Treat a real-provider smoke as integration evidence, not proof of research correctness or model quality.
-
-A Codex plugin may later package the same skills and MCP declaration. It is deliberately deferred until the project has a stable executable-location contract or a reviewed remote HTTPS MCP deployment; a plugin must not guess a machine-local virtual-environment path.
+See [operations](OPERATIONS.md) for recovery limits.

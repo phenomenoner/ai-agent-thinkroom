@@ -12,33 +12,6 @@ from . import __version__
 from .agent_tools import AgentTool, catalog
 from .local import open_notebook
 from .rooms import RoomError
-from .sdk import ThinkroomClient, ThinkroomError
-
-_SAFE_REMOTE_ERRORS: dict[str, tuple[str, str, dict[str, str]]] = {
-    "SEALED": ("SEALED", "branch results are not yet available", {}),
-    "WRONG_PHASE": ("WRONG_PHASE", "revisit requires a finished decision", {}),
-    "DUPLICATE_SOURCE": ("DUPLICATE_SOURCE", "use a new source ID", {}),
-    "CONTEXT_LIMIT": ("CONTEXT_LIMIT", "combined context is too large", {}),
-    "SOURCE_NOT_FOUND": ("SOURCE_NOT_FOUND", "unknown source ID", {}),
-    "BRANCH_NOT_FOUND": ("BRANCH_NOT_FOUND", "unknown branch ID", {}),
-    "PAYLOAD_TOO_LARGE": (
-        "INVALID_ARGUMENT",
-        "request exceeds configured limit",
-        {"service_code": "PAYLOAD_TOO_LARGE"},
-    ),
-    "INVALID_ARGUMENT": ("INVALID_ARGUMENT", "request is invalid", {}),
-    "INVALID_REQUEST": ("INVALID_ARGUMENT", "request is invalid", {}),
-    "INVALID_IDEMPOTENCY_KEY": ("INVALID_ARGUMENT", "request is invalid", {}),
-    "INVALID_CURSOR": ("INVALID_ARGUMENT", "request is invalid", {}),
-    "INVALID_HOST": ("INVALID_ARGUMENT", "request is invalid", {}),
-    "METHOD_NOT_ALLOWED": ("INVALID_ARGUMENT", "method is not allowed", {}),
-    "NOT_FOUND": ("NOT_FOUND", "Thinkroom resource not found", {}),
-    "IDEMPOTENCY_CONFLICT": ("CONFLICT", "Thinkroom request conflicts", {}),
-    "RESOURCE_EXHAUSTED": ("RESOURCE_EXHAUSTED", "Thinkroom capacity exhausted", {}),
-    "NOT_READY": ("UNAVAILABLE", "Thinkroom service unavailable", {}),
-    "INTERNAL_ERROR": ("INTERNAL_ERROR", "Thinkroom tool failed", {}),
-    "TRANSPORT_ERROR": ("UNAVAILABLE", "Thinkroom service unavailable", {}),
-}
 
 
 def _mcp_call(operation: Callable[[], Any]) -> Any:
@@ -49,6 +22,14 @@ def _mcp_call(operation: Callable[[], Any]) -> Any:
         from mcp.server.fastmcp.exceptions import ToolError
 
         message = {
+            "INVALID_CHOICE": "use a declared choice and reserve NEED_MORE_EVIDENCE for the uncertain option",
+            "MISSING_COUNTEREVIDENCE": "include each contradiction in basis or dismissed with a reason",
+            "INVALID_DISMISSAL": "dismiss only distinct contradictions outside the decision basis",
+            "INSUFFICIENT_BASIS": "need two successful branches and a linked citation, or choose the uncertain option",
+            "FRAME_CONFLICT": "omit lenses and derive branch_count from the frame",
+            "FRAME_REQUIRED": "choice, dismissed and updates require a frame at creation",
+            "UPDATE_COVERAGE": "explain each new source ID exactly once in updates",
+            "UPDATE_MISMATCH": "only mark a new source as used if and only if it is cited in the decision basis",
             "SEALED": "wait for every assigned branch before reading reports",
             "WRONG_PHASE": "read thinkroom_brief for the current phase",
             "RESULT_CONFLICT": "a different result has already been committed",
@@ -79,14 +60,6 @@ def _mcp_call(operation: Callable[[], Any]) -> Any:
                 }
             )
         )
-    except ThinkroomError as exc:
-        from mcp.server.fastmcp.exceptions import ToolError
-
-        code, message, details = _SAFE_REMOTE_ERRORS.get(
-            exc.code,
-            ("INTERNAL_ERROR", "Thinkroom tool failed", {}),
-        )
-        error = ToolError(json.dumps({"code": code, "message": message, "details": details}))
     except Exception:
         from mcp.server.fastmcp.exceptions import ToolError
 
@@ -102,40 +75,6 @@ def _mcp_call(operation: Callable[[], Any]) -> Any:
     raise error from None
 
 
-def thinkroom_research(
-    question: str,
-    context: str | None = None,
-    domain: str = "generic",
-    branch_count: int = 3,
-    idempotency_key: str | None = None,
-    sources: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
-    """Python compatibility wrapper. MCP schemas are defined by the command catalog."""
-    extra = {"sources": sources} if sources else {}
-    return _mcp_call(
-        lambda: ThinkroomClient().research(
-            question,
-            context=context,
-            domain=domain,
-            branch_count=branch_count,
-            **extra,
-            idempotency_key=idempotency_key,
-        )
-    )
-
-
-def thinkroom_get_research(job_id: str) -> dict[str, Any]:
-    return _mcp_call(lambda: ThinkroomClient().get(job_id))
-
-
-def thinkroom_list_research(limit: int = 20, cursor: str | None = None) -> dict[str, Any]:
-    return _mcp_call(lambda: ThinkroomClient().list(limit=limit, cursor=cursor))
-
-
-def thinkroom_cancel_research(job_id: str) -> dict[str, Any]:
-    return _mcp_call(lambda: ThinkroomClient().cancel(job_id))
-
-
 def invoke_tool(
     tools: dict[str, AgentTool], name: str, arguments: dict[str, Any], *, local: bool
 ) -> dict[str, Any]:
@@ -147,19 +86,17 @@ def invoke_tool(
     return _mcp_call(invoke)
 
 
-async def _serve(directory: Path | None) -> None:
+async def serve_catalog(
+    tools: dict[str, AgentTool],
+    invoke: Callable[..., dict[str, Any]],
+    instructions: str,
+    *,
+    local: bool,
+) -> None:
     from mcp.server.lowlevel import Server
     from mcp.server.stdio import stdio_server
     from mcp.types import Tool, ToolAnnotations
 
-    local = directory is not None
-    tools = catalog(open_notebook(directory) if directory is not None else ThinkroomClient())
-    instructions = (
-        "Caller-operated private research. Submit analyses from authorized contexts, then critique "
-        "and decide. Independent authorship is not guaranteed. "
-        if local
-        else "Research service. Check capabilities before launching a provider job. "
-    )
     server: Server = Server(
         "thinkroom",
         version=__version__,
@@ -188,11 +125,20 @@ async def _serve(directory: Path | None) -> None:
     # invalid source text or a private request. Keep blocking HTTP and disk work off the loop.
     @server.call_tool(validate_input=False)
     async def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        return await asyncio.to_thread(invoke_tool, tools, name, arguments, local=local)
+        return await asyncio.to_thread(invoke, tools, name, arguments, local=local)
 
     async with stdio_server() as (reader, writer):
         await server.run(reader, writer, server.create_initialization_options())
 
 
-def run_stdio(directory: Path | None = None) -> None:
-    asyncio.run(_serve(directory))
+def run_stdio(directory: Path) -> None:
+    tools = catalog(open_notebook(directory))
+    asyncio.run(
+        serve_catalog(
+            tools,
+            invoke_tool,
+            "Local-only. The caller supplies hypotheses, evidence, criticism and final choice. "
+            "Use a decision frame when possible. Do not claim independent authorship. ",
+            local=True,
+        )
+    )

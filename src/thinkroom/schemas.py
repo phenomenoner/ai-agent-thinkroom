@@ -160,16 +160,16 @@ class BranchOutputV1(StrictModel):
 
 class BranchAssessmentV1(StrictModel):
     branch_id: BoundedId
-    strengths: list[BoundedItem] = Field(min_length=1, max_length=50)
-    weaknesses: list[BoundedItem] = Field(min_length=1, max_length=50)
+    strengths: list[BoundedItem] = Field(max_length=50)
+    weaknesses: list[BoundedItem] = Field(max_length=50)
     support_level: Literal["strong", "mixed", "weak"]
 
 
 class Critique(StrictModel):
-    agreements: list[BoundedItem] = Field(min_length=1, max_length=50)
-    contradictions: list[BoundedItem] = Field(min_length=1, max_length=50)
-    unsupported_claims: list[BoundedItem] = Field(min_length=1, max_length=50)
-    blind_spots: list[BoundedItem] = Field(min_length=1, max_length=50)
+    agreements: list[BoundedItem] = Field(max_length=50)
+    contradictions: list[BoundedItem] = Field(max_length=50)
+    unsupported_claims: list[BoundedItem] = Field(max_length=50)
+    blind_spots: list[BoundedItem] = Field(max_length=50)
     discriminating_evidence: list[BoundedItem] = Field(min_length=1, max_length=50)
     branch_assessments: list[BranchAssessmentV1] = Field(min_length=1, max_length=6)
 
@@ -210,7 +210,7 @@ class DecisionContent(StrictModel):
     recommendation: str = Field(min_length=1, max_length=12000)
     rationale: str = Field(min_length=1, max_length=12000)
     ranked_alternatives: list[AlternativeV1] = Field(min_length=1, max_length=50)
-    disagreements: list[BoundedItem] = Field(min_length=1, max_length=50)
+    disagreements: list[BoundedItem] = Field(max_length=50)
     uncertainties: list[BoundedItem] = Field(min_length=1, max_length=50)
     falsifiers: list[BoundedItem] = Field(min_length=1, max_length=50)
     next_actions: list[BoundedItem] = Field(min_length=1, max_length=20)

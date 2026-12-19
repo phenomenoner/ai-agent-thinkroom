@@ -2,6 +2,14 @@
 
 All notable changes to Thinkroom are documented here.
 
+## 0.4.0 - 2026-12-19
+
+- The installed CLI and MCP server run locally. No provider, listener, hosted queue or project workspace is needed. The old HTTP API, provider adapters and network SDK stay with v0.3.0. Use separate environments for them.
+- Declare a decision rule, options, an uncertainty action, a test and competing predictions before collecting results. Include or explain contradictory findings. Empty critique categories are allowed.
+- For a new assessment, record how each added source was handled. Compare actual choices after commitment. Existing unframed notebooks and replay receipts remain readable.
+- Compare two sets of matched decisions offline. Counts include both corrected and newly introduced mistakes. The scorer treats related variants as one case family. The public examples are synthetic.
+- Upgrade on a private copy. Restart the MCP connection and verify local capabilities. See [installation and recovery](docs/INSTALLATION.md).
+
 ## 0.3.0 — 2026-12-17
 
 - Run a caller-operated research notebook over stdio MCP or JSON on stdin. Resume after a host

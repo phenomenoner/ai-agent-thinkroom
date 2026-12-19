@@ -128,7 +128,13 @@ async def _finish(client: ClientSession, job: str, *, second: bool) -> dict[str,
             "uncertainties": ["Peak variance."],
             "falsifiers": ["A repeatable peak pass."],
             "next_actions": ["Repeat the peak test."],
-            "basis": [{"branch_id": "b1", "evidence_id": "e1"}],
+            "choice": "fix" if second else "measure",
+            "updates": [
+                {"source_id": "peak", "effect": "used", "reason": "Peak latency exceeds the limit."}
+            ]
+            if second
+            else [],
+            "basis": [{"branch_id": b, "evidence_id": "e1"} for b in ("b1", "b2")],
         },
     )
 
@@ -141,7 +147,17 @@ async def _verify(directory: Path) -> dict[str, Any]:
             client,
             "research",
             question="Can we open bulk import to all users with a two-second p95 target?",
-            lenses=["Measured latency", "Representativeness of the sample"],
+            frame={
+                "options": ["open", "fix", "measure"],
+                "uncertain_option": "measure",
+                "decision_rule": "Only open if p95 stays below two seconds at peak.",
+                "test": "Replay production peak traffic.",
+                "authorship": "single_agent",
+                "hypotheses": [
+                    {"claim": "Load scales", "prediction": "Peak p95 stays below two seconds."},
+                    {"claim": "Saturation", "prediction": "Peak p95 reaches two seconds or more."},
+                ],
+            },
             sources=[_BASE],
             idempotency_key="pilot",
         )
@@ -176,6 +192,8 @@ async def _verify(directory: Path) -> dict[str, Any]:
         _require(
             after["changes"]["disposition_changed"]
             and after["changes"]["new_source_ids_in_basis"] == ["peak"]
+            and after["process"]["choice_changed"]
+            and after["decision"]["choice"] == "fix"
             and after["evidence"]["verified"] == 0,
             "evidence and verification",
         )
@@ -185,6 +203,7 @@ async def _verify(directory: Path) -> dict[str, Any]:
             "mcp_restart_readback": True,
             "provider_calls": 0,
             "verified": after["evidence"]["verified"],
+            "choice_changed": after["process"]["choice_changed"],
             "initial": before["decision"]["disposition"],
             "revised": after["decision"]["disposition"],
             "disposition_changed": after["changes"]["disposition_changed"],

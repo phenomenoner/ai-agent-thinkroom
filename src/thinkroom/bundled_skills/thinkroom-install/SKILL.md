@@ -3,77 +3,21 @@ name: thinkroom-install
 description: Install and verify Thinkroom skills
 license: MIT
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
   author: "CK, Martin (Hermes Agent)"
   platforms: "linux"
   tags: "thinkroom, research, installation"
 ---
 
-# Thinkroom install
+# Set up local Thinkroom
 
-Use this skill when installing, checking, or removing Thinkroom's managed Agent Skills bundle.
+Use a Linux or WSL environment with Python 3.12 or later. Keep the runtime and notebook in separate private locations on a native Linux filesystem. No server process, key or model configuration is needed. Do not start an HTTP service.
 
-## Select a mode
+1. Inspect the existing installation and any owner-managed notebook. Keep a consistent backup of the database and journals before upgrading. Avoid concurrent clients during a copy or transition.
+2. Use the matching release files from the official repository. Verify their SHA256SUMS. Install into a new environment with hash-locked requirements first, then install the wheel with --no-deps. Run the flat verify_locked_runtime.py with uv.lock against the installed environment. See the release installation instructions for exact commands.
+3. Run thinkroom verify package, thinkroom verify process and thinkroom verify agent from that environment. The last command exercises a synthetic local workflow, not model quality.
+4. Register a single stdio MCP server with command set to the absolute installed thinkroom path and arguments mcp --local /absolute/private/directory. With a Windows host, use its WSL launcher and the explicit distribution to run the Linux command. Do not use a service database for local rooms.
+5. To manage bundled Skills on Linux, inspect thinkroom skills status --profile codex or --profile hermes. Use the same profile for install or uninstall. For an explicit root use --target in place of --profile. Preserve custom files and receipts. Do not overwrite drift.
+6. Restart the affected MCP connection, open a fresh conversation if needed and read thinkroom_capabilities. Require the intended version, local mode, ready=true, decision_frame=true and provider_requests=false. Keep the previous environment and pre-upgrade data until acceptance. A rollback must never overwrite newer records.
 
-Run `thinkroom verify package` and `thinkroom verify agent` in the chosen Linux/WSL runtime.
-For a caller-operated notebook, give the host an absolute path to the executable and the arguments
-`mcp --local /absolute/path/to/private-directory`. Use a dedicated owner-only directory on the
-native Linux filesystem. For provider jobs start the service separately and use `mcp` with its
-configured `THINKROOM_ENDPOINT`. Keep the two modes under distinct registrations if both are used.
-Confirm `thinkroom_capabilities` from a fresh host. A new package does not replace a running service.
-
-## Install
-
-Use the host profile when available:
-
-```bash
-# Codex App / CLI / IDE
-thinkroom skills install --profile codex
-thinkroom skills status --profile codex
-
-# Hermes Agent default profile; pair with `hermes --profile default ...`
-unset HERMES_HOME
-thinkroom skills install --profile hermes
-thinkroom skills status --profile hermes
-```
-
-Codex resolves to `$HOME/.agents/skills`. Hermes resolves to `$HERMES_HOME/skills`, defaulting to
-`~/.hermes/skills`. For a named Hermes profile, set the non-empty absolute
-`HERMES_HOME="$HOME/.hermes/profiles/<profile-name>"` for every Thinkroom command and use
-`hermes --profile <profile-name> ...` for MCP registration and verification. Never rely on sticky
-profile state. For another Agent Skills-compatible host, use exactly one explicit target:
-
-```bash
-thinkroom skills install --target <skill-root>
-thinkroom skills status --target <skill-root>
-```
-
-The managed projection contains:
-
-- `thinkroom-trigger`
-- `thinkroom-operate`
-- `thinkroom-install`
-
-## Safety contract
-
-- Installation is idempotent: managed files that still match are classified `EXACT`.
-- New managed files are classified `ADD`.
-- Exact files owned by allowlisted v0.2 receipts are classified `UPDATE` when the bundle
-  replaces them. Migration requires the matching historical manifest and payload hashes.
-- Existing unmanaged, missing-after-receipt, or modified managed files are `DIVERGED`.
-- Never overwrite a `DIVERGED` target. Inspect and reconcile it outside the installer.
-- Keep the generated `.thinkroom/skills-receipt-v1.json`; status and uninstall use it to verify ownership and hashes.
-
-## Remove
-
-Check status first, then remove only the exact managed projection:
-
-```bash
-thinkroom skills status --target <skill-root>
-thinkroom skills uninstall --target <skill-root>
-```
-
-The equivalent profile commands are supported for Codex and Hermes. Do not pass `--profile` and
-`--target` together.
-
-After any install or removal, start a fresh agent session or use the agent's supported skill reload command so its skill index reflects the filesystem.
+An install or host configuration change needs authority for that effect. This Skill never changes system policies, credentials or external services.

@@ -1,4 +1,4 @@
-"""Production-process smoke: completion, restart persistence, and exclusive lock."""
+"""Check the installed local stdio process and tool catalog."""
 
 import json
 

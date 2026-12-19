@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<title>Thinkroom 0.4.0｜本機決策流程與成效驗證</title>
+<style>
+:root{--ink:#163337;--muted:#4d6566;--green:#006053;--rust:#a24019;--rule:#c4cfca;--pale:#e8f2ed;--cream:#fbf0df;--paper:#fffefa;--serif:"Noto Serif TC","Source Han Serif TC","PMingLiU",serif;--sans:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;font-family:var(--sans);color:var(--ink);font-size:16px;scroll-behavior:smooth}
+*{box-sizing:border-box}body{margin:0;background:#e9ece7;font-variant-numeric:tabular-nums;line-height:1.76;overflow-wrap:anywhere}
+a{color:var(--green);text-underline-offset:.25em;text-decoration-thickness:1px}
+a:hover{color:var(--rust)}:focus-visible{outline:3px solid #bd5e2a;outline-offset:4px}::selection{background:#bce8d8}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+main{width: min(890px,100%);margin:0 auto;padding:32px 0}
+nav{position:fixed;inset:42px auto auto calc(50% - 644px);width:177px;display:flex;flex-direction:column;gap:4px;font-size:.86rem}
+nav b{font: bold 24px Georgia,serif;margin-bottom:14px}nav a,nav button{text-align:left;padding:6px 10px;border:0;background:none;text-decoration:none;color:var(--muted)}
+nav a[aria-current=true]{background:var(--ink);color:white}nav button{margin-top:15px;border:1px solid #8a9b95;color:var(--ink)}nav button:hover{background:var(--pale)}
+.page{background:var(--paper);padding:50px 62px 36px;display:flex;flex-direction:column;min-height:1070px;margin-bottom:32px;scroll-margin-top:10px}
+.running,.foot{display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:.79rem;letter-spacing:.03em;color:var(--muted);line-height:1.45}
+.running{padding-bottom:14px;border-bottom:1px solid var(--ink);margin-bottom:34px}.running strong{font:700 21px Georgia,serif;letter-spacing:-.03em;color:var(--ink)}.running span:last-child{margin-left:auto}
+.foot{margin-top:auto;padding-top:28px}.foot span:first-child{border-top:1px solid var(--rule);flex:1;padding-top:8px}.foot span:last-child{align-self:flex-end;color:var(--ink)}
+h1,h2,h3,h4,p,figure{margin:0}h1,h2{font-family:var(--serif);font-weight:800;line-height:1.32;letter-spacing:-.025em;text-wrap:balance}
+h1{font-size:3rem;margin:8px 0 20px}h1 em{font-style:normal;color:var(--green)}h2{font-size:2.1rem;margin:0 0 14px}
+h3{font-size:1.21rem;line-height:1.55;margin:27px 0 8px;font-weight:750}h4{font-size:1.04rem;line-height:1.5;margin-bottom:5px}
+p+p{margin-top:9px}p,td,th{line-break:strict}strong{font-weight:750}small,.small{font-size:.87rem;line-height:1.66;color:var(--muted)}
+.lead{font-size:1.13rem;line-height:1.8;color:var(--muted);margin-bottom:18px}.lead strong{color:var(--ink)}
+.note{margin-top:20px;padding:16px 20px;background:var(--pale)}.note h3,.aside h3{margin:0 0 6px;font-size:1.06rem}
+.aside{margin-top:18px;padding:15px 20px;background:var(--cream)}.aside h3,.warn{color:var(--rust)}
+.line{border-top:1px solid var(--rule);margin:20px 0}code,.cmd{font: .9em/1.55 "Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}code{color:#10554a}.cmd{white-space:pre-wrap;color:#f7fbf6;background:var(--ink);padding:14px 17px;margin:12px 0 4px}
+table{border-collapse:collapse;width:100%;line-height:1.63;margin:9px 0 8px;font-size:.94rem;table-layout:fixed}
+th,td{text-align:left;vertical-align:top;padding:10px 11px;border-bottom:1px solid var(--rule)}
+th{background:#edf1ed;color:var(--muted);font-weight:650;font-size:.87rem;border-top:1px solid #93a69e}
+td:first-child{font-weight:650}td strong,.good{color:var(--green)}.num{text-align:right}.compact td,.compact th{padding:8px 10px}
+.rows{margin-top:12px}.row{display:grid;grid-template-columns:27% 1fr;gap:18px;padding:17px 0;border-top:1px solid var(--rule)}.row h3{margin:0;color:var(--green);font-size:1.06rem}.row p{font-size:.96rem}.row:last-child{border-bottom:1px solid var(--rule)}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:26px}.columns h3{margin-top:17px}.columns p{font-size:.94rem}
+.compare{margin:15px 0 9px;padding:20px 24px;background:#173d3f;color:white}.compare h3{margin:0 0 12px;font-size:1.07rem}
+.score{display:grid;align-items:center;grid-template-columns:9em 1fr 4em;gap:16px;margin:12px 0}
+.track{height:15px;background:#466061}.bar{display:block;height:100%;width:100%;background:#81ceac}.track.alt .bar{background:#f2c684}.score strong{font:700 23px Georgia,serif;text-align:right;color:white}.compare .small{color:#e0eee8}
+.compare .verdict{border-top:1px solid #63817d;margin-top:16px;padding-top:12px;font-weight:600}
+.flow{margin:8px 0;display:flex;align-items:stretch;justify-content:space-between;gap:6px}
+.flow span{position:relative;flex:1;background:var(--pale);color:#174c42;padding:11px 3px;text-align:center;font-size:.91rem;font-weight:650}
+.flow span+span:before{position:absolute;content:"";width:9px;height:9px;background:var(--paper);border-right:2px solid #4b7568;border-top:2px solid #4b7568;transform:rotate(45deg);left:-9px;top:40%}
+.controls{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 0}
+.controls button{border:1px solid #87a59a;background:#fffefa;padding:9px 16px;min-height:44px;font-weight:600}
+.controls button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}.controls button:hover{outline:1px solid var(--green)}
+#outcome{background:var(--pale);padding:18px 20px;min-height:149px}.result-title{font-size:1.18rem;font-weight:700;color:var(--green)}
+.formula{margin:14px 0 10px;color:var(--green);font-size:1.18rem;font-weight:700}.inputs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 12px}.inputs label{font-size:.88rem;color:var(--muted);font-weight:600}
+input{display:block;width:100%;border:1px solid #809b8f;padding:6px 10px;font-size:1.15rem;margin-top:6px;background:white;color:var(--ink)}
+output{display:block;padding:15px 20px;background:var(--pale)}#change{font-size:1.2rem;font-weight:700;color:var(--green)}
+#change.invalid{color:var(--rust)}.printonly{display:none}.sources{font-size:.87rem;line-height:1.7}.sources li{margin-bottom:9px}
+ol,ul{margin:8px 0;padding-left:1.42em}li+li{margin-top:8px}
+@media(max-width:1320px){nav{z-index:1;position:sticky;inset:0 0 auto;width:100%;flex-direction:row;align-items:center;overflow-x:auto;background:#f2f4ee;border-bottom:1px solid var(--rule);padding:8px 12px;gap:4px}nav b{display:none}nav a,nav button{flex:none;white-space:nowrap;margin-top:0}main{padding-top:16px}.page{scroll-margin-top:63px}}
+@media(max-width:750px){main{padding:0}.page{padding:26px 5vw 30px;min-height:0;margin-bottom:12px}.running{gap:12px;margin-bottom:24px}.running strong{font-size:18px}h1{font-size:clamp(2rem,7vw,2.6rem)}h2{font-size:1.73rem}h3{font-size:1.16rem}.lead{font-size:1.02rem}.score{grid-template-columns:7.3em 1fr 3.5em;gap:8px;font-size:.88rem}.compare{padding:16px}.row,.columns{grid-template-columns:1fr;gap:6px}.flow{display:grid;grid-template-columns:repeat(3,1fr)}.flow span:nth-child(4):before{display:none}.inputs{grid-template-columns:1fr 1fr}table{font-size:.88rem}td,th,.compact th,.compact td{padding:8px 5px}.controls button{padding:8px 10px}.foot{font-size:.72rem}.sources{padding-left:1.2em}.data-mobile th,.data-mobile td{font-size:.81rem}}
+@media screen and (max-width:750px){.running strong,.score strong,.score span{white-space:nowrap}.score{grid-template-columns:auto 1fr max-content}.score strong{font-size:19px}h1{font-size:clamp(1.43rem,7.2vw,2.6rem)}.running span:last-child{white-space:nowrap}}
+@media screen and (max-width:380px){.running span:nth-child(2){display:none}.running{justify-content:space-between}.score{font-size:.82rem}}
+@media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}}
+@page{size:A4 portrait;margin:0}
+@media print{
+:root{font-size:10.55pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white;line-height:1.7}
+nav,.screenonly{display:none!important}.printonly{display:block}main{padding:0;margin:0;width:210mm}
+.page{background:white;width:210mm;height:296.7mm;min-height:0;break-after:page;padding:14mm 16mm 12mm;margin:0}
+.page:last-child{break-after:auto}.running{margin-bottom:24px;padding-bottom:10px}.foot{padding-top:18px}.lead{margin-bottom:12px}
+h1{font-size:2.8rem;margin-bottom:16px}h2{font-size:2.02rem}h3{margin-top:20px}th,td{padding:9px}.row{padding:14px 0}.note,.aside{padding:13px 17px;margin-top:15px}.score{margin:10px 0}.compare{padding:16px 23px}.cmd{font-size:.84rem}a{color:var(--green)}
+}
+</style>
+</head>
+<body>
+<nav aria-label="規劃書章節"><b>Thinkroom</b><a href="#chapter-1">發行重點</a><a href="#chapter-2">一次決策</a><a href="#chapter-3">流程設計</a><a href="#chapter-4">本機架構</a><a href="#chapter-5">實測結果</a><a href="#chapter-6">對照設計</a><a href="#chapter-7">配對試算</a><a href="#chapter-8">成效判準</a><a href="#chapter-9">後續驗證</a><button id="print" type="button">列印規劃書</button></nav>
+<main>
+<section id="chapter-1" class="page" aria-label="發行重點">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>發行重點</span></header>
+<h1>Thinkroom<br><em>讓 Agent 知道何時該改判</em></h1>
+<p class="lead">同一個問題，哪些證據會讓你改變行動？Thinkroom 讓 Agent 在調查前寫下改判條件，收到新資料後，再對照原本的判準。</p>
+<p>0.4.0 版把研究流程留在本機。呼叫端 Agent 選擇模型、使用工具、管理工作區。Thinkroom 負責記住決策條件、分開收集不同觀點、保留反證，並在重評後比對兩次決定。</p>
+<div class="compare" aria-label="四組真實 Agent 在合成題目上都答對四題">
+<h3>首次對照結果｜同一模型、四組題目、每題兩次決定</h3>
+<div class="score"><span>Agent 直接作答</span><div class="track alt"><i class="bar"></i></div><strong>4 / 4</strong></div>
+<div class="score"><span>使用 Thinkroom</span><div class="track"><i class="bar"></i></div><strong>4 / 4</strong></div>
+<p class="verdict">正確率相差 0 個百分點。這次沒有觀察到提升。</p>
+<p class="small">實際執行的 8 個 Agent 對話使用合成題目。初判和收到新資料後的選擇都正確，才算答對一題。四題的直接作答已經滿分，無法用來估計還能提升多少。</p>
+</div>
+<h3>這次做了哪些取捨？</h3>
+<div class="rows">
+<div class="row"><h3>保留研究紀錄</h3><p>重開對話後能接著調查，能看出哪些證據導致改判，也能追溯當時不同意見如何被處理。</p></div>
+<div class="row"><h3>交回執行權</h3><p>取消正式套件內的模型路由、網路服務和背景研究。只裝本機工具即可使用，呼叫端的模型仍可能連網。</p></div>
+<div class="row"><h3>以行動驗證成效</h3><p>先比較做出的選擇是否正確，再看多花多少資源。報告篇幅、分支數和流程完成率都不列入主分數。</p></div>
+</div>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>1 / 9</span></footer>
+</section>
+<section id="chapter-2" class="page" aria-label="一次決策">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>一次決策</span></header>
+<h2>多一份報告，足以讓你放行嗎？</h2>
+<p class="lead">同一項功能在離峰試用時，95% 的請求能在 1.4 秒內完成。正式放行條件是<strong>尖峰 p95 低於 2 秒</strong>。第一個決定是先補測尖峰。</p>
+<div class="flow"><span>定判準</span><span>提假說</span><span>找證據</span><span>查反證</span><span>定案</span><span>重評</span></div>
+<h3>先說明什麼結果能區分兩種解釋</h3>
+<table><colgroup><col style="width:23%"><col style="width:39%"><col></colgroup><thead><tr><th>假說</th><th>可以觀察的預測</th><th>足以推翻它的資料</th></tr></thead><tbody>
+<tr><td>容量足夠</td><td>同版本在尖峰的 p95 仍低於 2 秒。</td><td>有效尖峰回放達到或超過 2 秒。</td></tr>
+<tr><td>尖峰會塞車</td><td>尖峰時 p95 會達到或超過 2 秒。</td><td>有效尖峰回放低於 2 秒。</td></tr>
+</tbody></table>
+<p class="small">兩個假說共同接受同一個測試。這樣才能判斷，下一筆資料是否值得取得。</p>
+<div class="screenonly"><h3>換一筆新資料，看看決定會怎麼變</h3>
+<div class="controls" id="outcomes" aria-label="選擇一種後續證據"><button type="button" aria-pressed="true" data-key="copy">轉載離峰報告</button><button type="button" aria-pressed="false" data-key="pass">尖峰 1.8 秒</button><button type="button" aria-pressed="false" data-key="near">尖峰 2.0 秒</button><button type="button" aria-pressed="false" data-key="slow">尖峰 6.1 秒</button></div>
+<div id="outcome" aria-live="polite"><p class="result-title">維持補測</p><p>第二篇週報引用同一次離峰試用。來源數變多，尖峰時段的觀察值仍是零。</p><p class="small">新資料的處理方式｜重複引用</p></div></div>
+<div class="printonly"><h3>同一個起點，四種不同的後續證據</h3>
+<table><colgroup><col style="width:29%"><col style="width:22%"><col></colgroup><thead><tr><th>後續證據</th><th>第二次決定</th><th>判斷依據</th></tr></thead><tbody>
+<tr><td>轉載離峰報告</td><td>維持補測</td><td>仍缺尖峰資料。</td></tr>
+<tr><td>尖峰 1.8 秒</td><td>放行</td><td>符合事前約定的門檻。</td></tr>
+<tr><td>尖峰 2.0 秒</td><td>先修正</td><td>剛好兩秒不符合「低於」兩秒。</td></tr>
+<tr><td>尖峰 6.1 秒</td><td>先修正</td><td>有直接證據顯示未達標。</td></tr></tbody></table></div>
+<div class="note"><h3>重評要保留什麼？</h3><p>每次從同一個初判建立新的研究紀錄。作答前只能看原題、判準和可用證據。定案後再比對新舊選項，避免沿用先前答案。工具能控制顯示順序，無法清除 Agent 已知的內容。</p></div>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>2 / 9</span></footer>
+</section>
+<section id="chapter-3" class="page" aria-label="流程設計">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>流程設計</span></header>
+<h2>每多做一步，都要能減少一種錯誤</h2>
+<p class="lead">開始前先問，<strong>是否有一筆可以取得的資料，會讓我們採取不同的行動？</strong>如果一個可靠來源就足以回答，直接處理即可。</p>
+<div class="rows">
+<div class="row"><h3>1　先固定判準</h3><div><p>列出能做的行動、何時採用、資料不足時的選項，以及一個有鑑別力的測試。把改判條件留在第一次提交的紀錄裡。</p><p class="small">防止先選答案，事後才移動門檻。同一個請求識別碼不能重寫判準。</p></div></div>
+<div class="row"><h3>2　分開預測</h3><div><p>從兩個競爭假說開始，最多六個。每個分支只收到共用資料、指定假說與自己的預測。所有分支提交或記錄失敗後才公布結果。</p><p class="small">減少較早出現的意見影響其他判斷。單一 Agent 模擬兩種看法，作者仍只有一位。</p></div></div>
+<div class="row"><h3>3　追查來源</h3><div><p>為每筆發現附上主張、支持或反駁關係、原文及來源編號。比對相同文字和共同出處。數份轉載同一場實驗的報告，只能算一次觀察。</p><p class="small">原文吻合能查到出處。事實是否成立、樣本能否代表情境，仍由調查者驗證。</p></div></div>
+<div class="row"><h3>4　交叉檢視</h3><div><p>每個成功分支都檢視一次。列出最能區分解釋的證據。沒有矛盾時可以留空。被標為反證的每一項資料，都要納入依據或說明排除理由。</p><p class="small">避免製造假分歧，也避免定案時只挑順眼的資料。</p></div></div>
+<div class="row"><h3>5　選擇與停手</h3><div><p>使用新版判準時，成功分支少於兩個，或選定依據沒有連到原始資料，只能要求補證。全部失敗就結束。已有足夠證據時，應選擇具體行動。</p><p class="small">補證同樣有成本。寫清楚要查哪一項、查到什麼才會改變選擇。</p></div></div>
+<div class="row"><h3>6　重評與追溯</h3><div><p>新資料逐筆標記為採用、重複、無關或待釐清，附上理由。若任務本身或判準改變，另開新題，保留原始判斷。</p><p class="small">分開記錄選項改變、建議文字變化和證據更新。</p></div></div>
+</div>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>3 / 9</span></footer>
+</section>
+<section id="chapter-4" class="page" aria-label="本機架構">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>本機架構</span></header>
+<h2>更換模型時，決策紀錄仍能接手</h2>
+<p class="lead">一份可交接的研究需要保留題目、限制、證據和決定。模型型號、工作區與執行方式可以交給當下的 Agent 選擇。</p>
+<table><colgroup><col style="width:22%"><col style="width:40%"><col></colgroup>
+<thead><tr><th>負責者</th><th>保留的責任</th><th>不應跨越的界線</th></tr></thead><tbody>
+<tr><td>呼叫端 Agent</td><td>挑選模型與工具、查資料、執行實驗、決定何時值得開題。</td><td>需要隔離作者或建立工作區時，沿用宿主原有的權限與預算。</td></tr>
+<tr><td>操作 Skill</td><td>引導 Agent 提出能被推翻的假說、檢視反例、說明何時停手。</td><td>不替 Agent 下結論，不為簡單問題強制增加流程。</td></tr>
+<tr><td>本機 MCP 與 CLI</td><td>檢查資料格式、控制分支揭露順序、比對引用、拒絕衝突寫入。</td><td>不選模型、不呼叫供應商、不開 HTTP 服務、不派遣 Agent。</td></tr>
+<tr><td>本機研究紀錄</td><td>用 SQLite 保存可追溯的版本和重試紀錄，讓下一個對話接手。</td><td>由單一受信任使用者保管。不能視為多人隔離或機密加密服務。</td></tr>
+</tbody></table>
+<h3>從舊版切換</h3>
+<ol>
+<li><strong>分開兩種資料。</strong>v0.3.0 的本機紀錄可以從一致的副本升級。舊服務的背景研究與資料庫留在舊環境。</li>
+<li><strong>驗證新環境。</strong>使用固定版本和雜湊安裝，確認預設程序只開 stdio，再測試原紀錄讀取、全新決策、重開接手與重評。</li>
+<li><strong>只啟用一個入口。</strong>把宿主連到新版，重新啟動 MCP 連線。在新的對話查版本、模式與工具清單。保留舊執行環境與舊資料，避免回復時覆寫新紀錄。</li>
+</ol>
+<div class="note"><h3>本機的範圍</h3><p>正式套件支援 Linux 與 WSL。研究流程、資料保存和評分都能在本機執行。宿主若使用雲端模型，送出的資料與費用仍受宿主的設定影響。</p></div>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>4 / 9</span></footer>
+</section>
+<section id="chapter-5" class="page" aria-label="實測結果">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>實測結果</span></header>
+<h2>四題都答對，我們學到了什麼？</h2>
+<p class="lead">直接作答組在第一輪已經全對。後續出現新證據時，兩組也都做出正確選擇。<strong>這組題目能驗證流程跑得通，無法分辨誰的決策比較好。</strong></p>
+<table class="data-mobile"><colgroup><col style="width:24%"><col style="width:38%"><col style="width:19%"><col style="width:19%"></colgroup><thead><tr><th>情境</th><th>為什麼值得改判或維持？</th><th>直接作答</th><th>本機流程</th></tr></thead><tbody>
+<tr><td>換版門檻</td><td>更正兩筆成功數，加權改善從 1.95 升到 2.55 個百分點，跨過門檻。</td><td>維持甲<br>改用乙</td><td>維持甲<br>改用乙</td></tr>
+<tr><td>驗收獨立性</td><td>新紀錄與第一筆的匯出批號及核對程式家族都不同，找到有效配對。</td><td>補驗<br>切換</td><td>補驗<br>切換</td></tr>
+<tr><td>延遲歸因</td><td>增加一筆同時改兩項的測試，仍缺相同負載下只改一項的對照。</td><td>補驗<br>仍補驗</td><td>補驗<br>仍補驗</td></tr>
+<tr><td>規則生效日</td><td>新規則明天才生效。今天的通知仍依現行規則處理。</td><td>藍色<br>仍藍色</td><td>藍色<br>仍藍色</td></tr>
+</tbody></table>
+<p class="small">各欄上列為原始決策，下列為收到新資料後的決策。後兩題各自檢查「繼續查證」及「照常行動」。</p>
+<h3>實驗如何進行</h3>
+<p>8 個全新 Codex Agent 對話，固定同一款模型與高推理強度。每題兩個對話各作答一次。第一輪全部定案後，再提供該題的新資料。兩邊都能做一次額外的算術檢查。實驗組每階段最多使用 12 次流程操作。</p>
+<p>從本機逐筆讀回 4 個原始決定和 4 個重評決定，共 16 個成功分支。每題都是同一位 Agent 提出兩個觀點。對照組和實驗組各改判 2 題、維持 2 題，均無重大錯誤。</p>
+<div class="aside"><h3>哪些問題還沒回答？</h3><p>本次指定使用工具，無法測出自然觸發是否恰當。樣本只有四題，實際 token 與耗時無法配對，不能宣稱等效、節省成本或跨模型有效。</p></div>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>5 / 9</span></footer>
+</section>
+<section id="chapter-6" class="page" aria-label="對照設計">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>對照設計</span></header>
+<h2>把流程的幫助，和多想一次的效果分開</h2>
+<p class="lead">第一個問題是，與日常直接作答相比，Thinkroom 能否減少錯誤？若答案是肯定的，接著再找出是哪一步產生幫助。</p>
+<table><colgroup><col style="width:24%"><col style="width:34%"><col></colgroup>
+<thead><tr><th>實驗條件</th><th>只改變這一點</th><th>比較後能回答什麼？</th></tr></thead>
+<tbody>
+<tr><td>A　直接作答</td><td>沿用原本的 Agent 與工具，不提供研究流程。</td><td>原本能做對多少決定？</td></tr>
+<tr><td>B　自行複查</td><td>增加一次檢查其他解釋的機會，仍用相同資源上限。</td><td>B 和 A 的差距，表示多一次複查可能有多少幫助。</td></tr>
+<tr><td>C　只有 Skill</td><td>給相同的研究指引，Agent 自行執行並記錄。</td><td>C 和 A 的差距，估計文字指引的價值。</td></tr>
+<tr><td>D　舊版流程</td><td>以 0.3 的本機流程作答，沿用未設定正式判準的格式。</td><td>用來追蹤新版對既有使用者帶來的改變。</td></tr>
+<tr><td>E　新版流程</td><td>與 C 採用同一方法，加入本機工具的順序、檢查與紀錄。</td><td><strong>E 和 A 是主要對照。</strong> E 和 C 評估工具增加的效果。E 和 D 評估升級差異。</td></tr>
+</tbody></table>
+<h3>先固定，才有辦法比較</h3>
+<ul>
+<li>固定模型版本、推理強度、題目、可用資料、工具權限、資源上限與輸出格式。分開對話，隨機安排先後，記錄實際消耗。</li>
+<li>先固定可接受選項與重大錯誤。隱藏答案和未來資料。失敗、逾時與無效答案留在分母，不以成功重試取代。</li>
+<li>確認主要對照後，才依事前約定的順序比較機制。針對最可能有用的步驟，每次只移除一項再測。</li>
+</ul>
+<div class="note"><h3>另外評估「會不會在對的時候用」</h3><p>提供工具但不在題目提及 Thinkroom，讓 Agent 自行決定。以全部原始任務計分，包含不應開題的簡單工作，避免只看它主動挑選的案例。</p></div>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>6 / 9</span></footer>
+</section>
+<section id="chapter-7" class="page" aria-label="配對試算">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>配對試算</span></header>
+<h2>救回了幾題，又弄錯了幾題？</h2>
+<p class="lead">每題有兩次觀察。<strong>起初的決定和新資料出現後的決定都正確</strong>，才記為這一題成功。若判準允許多個合理選項，任一選項都可以得分。</p>
+<div class="screenonly">
+<h3>調整一組配對結果</h3><p class="small">這裡假設每題都是不同情境，權重相同。試算不會讀取研究紀錄或送出資料。</p>
+<div id="presets" class="controls"><button type="button" data-set="pilot" aria-pressed="true">四題實測</button><button type="button" data-set="example" aria-pressed="false">假設有改善</button><button type="button" data-set="trade" aria-pressed="false">同分但錯在不同題</button></div>
+<div class="inputs"><label>兩邊都對<input type="number" id="both" value="4" min="0" max="100000" step="1"></label><label>只有流程組對<input type="number" id="gain" value="0" min="0" max="100000" step="1"></label><label>只有直接組對<input type="number" id="loss" value="0" min="0" max="100000" step="1"></label><label>兩邊都錯<input type="number" id="miss" value="0" min="0" max="100000" step="1"></label></div>
+<output for="both gain loss miss" aria-live="polite"><span id="change">0 個百分點</span><br><span id="summary">4 題。兩組都答對 4 題。</span></output>
+</div>
+<div class="printonly">
+<h3>用簡化算式看兩組差距</h3>
+<table><colgroup><col style="width:32%"><col style="width:16%"><col style="width:16%"><col style="width:16%"><col></colgroup>
+<thead><tr><th>同權重情境</th><th>都對</th><th>救回</th><th>退步</th><th>都錯</th></tr></thead>
+<tbody><tr><td>這次實測</td><td>4</td><td>0</td><td>0</td><td>0</td></tr><tr><td>假設有改善</td><td>62</td><td>12</td><td>5</td><td>21</td></tr><tr><td>假設同分</td><td>60</td><td>10</td><td>10</td><td>20</td></tr></tbody></table>
+<p>第二列假設一百題救回十二題、退步五題，淨增七題。第三列雖然平均分數相同，仍有十題被改錯，應逐題檢查後果。</p></div>
+<p class="formula">正確率差距 ＝（救回題數 − 退步題數）÷ 配對題數 × 100</p>
+<p class="small">若一個事件有多種後續版本或重複試驗，評分器會先算每個事件的平均差距，再對事件等權平均。這時不能直接以原始題數代入上式。</p>
+<h3>哪些情況需要逐題攤開看？</h3>
+<table class="compact"><colgroup><col style="width:29%"><col></colgroup><tbody>
+<tr><td>出現新的重大錯誤</td><td>例如在請求狀態未明時建議重送。平均正確率再高，也要先查清楚風險。</td></tr>
+<tr><td>錯過或過度改判</td><td>該變時沒變，或原本正確卻被無關訊息帶偏。兩種失敗需要不同修正。</td></tr>
+<tr><td>過度保守</td><td>補證只有在題目當下確實需要資料時才得分。另列錯失行動和延遲的代價。</td></tr>
+<tr><td>過度自信或引用不足</td><td>檢查高信心錯答、必要來源缺漏和引文適用範圍。正確率相同時仍可能有風險差異。</td></tr>
+</tbody></table>
+<div class="aside"><h3>試算只表示觀察到的差距</h3><p>四題同分沒有足夠資訊推論兩種方法等效。模擬數字也不能當成改善證明。</p></div>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>7 / 9</span></footer>
+</section>
+<section id="chapter-8" class="page" aria-label="成效判準">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>成效判準</span></header>
+<h2>什麼證據足以支持「決策變好了」？</h2>
+<p class="lead">先選定想改善的任務，再定義改善多少才值得多花這些資源。以下是<strong>下一輪研究的建議判準</strong>，本次小規模試驗不做通過或未通過的判定。</p>
+<h3>先準備能分出高下的題目</h3>
+<div class="rows">
+<div class="row"><h3>真實情境重播</h3><p>從授權且去識別的事件重建當時能看到的資料。按事件和時間切開開發題與保留題。不能把同一事件換個名字放到兩邊。</p></div>
+<div class="row"><h3>成對改變證據</h3><p>一種更新真的跨過門檻，另一種只換說法或提供不適用的資料。同時測改判、維持、撤回舊資訊、補證與直接行動。</p></div>
+<div class="row"><h3>讓評分不受文筆影響</h3><p>能用既定規則、重播結果或隱藏測試判定的，優先自動評分。遇到開放問題，隱去方法與順序，讓評審依事前規則比較，可判平手。偏好票分開呈現。</p></div>
+</div>
+<h3>建議採用的四個條件</h3>
+<ol>
+<li>在事先保留的目標案例中，平均觀察到的正確率增幅至少 <strong>5 個百分點</strong>，相當於每 20 次同權重決策多成功一次。</li>
+<li>以完整事件為單位配對抽樣，95% 區間下界高於零。這支持有改善，不保證真實改善幅度一定達到五個百分點。</li>
+<li>沒有新增的重大錯誤。另列原有重大錯誤、資料不足卻行動、應行動卻拖延等情況。零次觀察不代表零風險。</li>
+<li>符合事前約定的耗時、token 與簡單任務負擔上限。若無法取得實際用量，暫不下效率結論。</li>
+</ol>
+<div class="note"><h3>需要多少題？</h3><p>先以和正式題目分離的試測資料估計離散程度。若配對差的標準差假設為 0.35，雙尾 5% 顯著水準、80% 檢定力、偵測五個百分點的差距，近似需要 385 個獨立事件。這是示例。四題全平手不能提供可靠的變異估計。</p></div>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>8 / 9</span></footer>
+</section>
+<section id="chapter-9" class="page" aria-label="後續驗證">
+<header class="running"><strong>Thinkroom</strong><span>本機決策流程與成效驗證</span><span>後續驗證</span></header>
+<h2>下一步先找出流程在哪裡有用</h2>
+<p class="lead">短期先把判準、反證與重評做得容易操作。每項擴充都要能對應一種反覆出現的錯誤，並有方法驗證它是否值得保留。</p>
+<table><colgroup><col style="width:23%"><col style="width:41%"><col></colgroup>
+<thead><tr><th>先後順序</th><th>交付與依賴</th><th>如何決定去留</th></tr></thead>
+<tbody>
+<tr><td>先驗證評分</td><td>用已知對錯的樣本檢查計分、缺組和重大錯誤。保留這次四題作為回歸案例。</td><td>重算結果必須一致。公開過的題目退出盲測。</td></tr>
+<tr><td>取得有效題庫</td><td>取得案例使用權後，重建事件時序。另留少量簡單任務，用來測試是否濫用流程。</td><td>試測時能重現直接作答的已知缺點。正式樣本仍按實際分布選取。</td></tr>
+<tr><td>比較兩種做法</td><td>凍結主要對照、預算、案例、答案和分析方法，再執行完整配對。新模型需重跑兩邊。</td><td>依前頁條件判斷。沒有足夠資訊就保留未定，不重抽到滿意為止。</td></tr>
+<tr><td>找出有效步驟</td><td>有明確改善後，逐一測試判準、分支封存、反證處置、重評各自的效果。</td><td>若只靠 Skill 就有相同效果，短任務優先用 Skill。需要留存與交接才開研究紀錄。</td></tr>
+<tr><td>驗證自然使用</td><td>移除題目裡指定工具的提示，測試啟動、跳過、中斷接手與跨對話重評。</td><td>不影響簡單工作，且整體仍有改善，才適合擴大預設使用範圍。</td></tr>
+</tbody></table>
+<h3>自行重算四組對照</h3>
+<p>在原始碼根目錄，使用已安裝的 0.4.0 命令列執行以下指令。評分器只讀取本機檔案，不會呼叫模型。</p>
+<pre class="cmd">cd docs/local-decision-process/pilot
+thinkroom evaluate --key answer-key.jsonl --runs runs.jsonl</pre>
+<h3>方法與資料</h3>
+<ul class="sources">
+<li>檢視 <a href="https://github.com/phenomenoner/ai-agent-thinkroom/blob/v0.4.0/docs/local-decision-process/pilot/README.md">四組實測資料</a>、<a href="https://github.com/phenomenoner/ai-agent-thinkroom/blob/v0.4.0/docs/evaluation.md">完整評測協定</a>與<a href="https://github.com/phenomenoner/ai-agent-thinkroom/blob/v0.4.0/docs/agent-workflows.md">決策操作範例</a>。</li>
+<li>結果與流程紀錄的區別參考 <a href="https://www.anthropic.com/research/demystifying-evals-for-ai-agents">Anthropic 的 Agent 評測指南</a>。預算與保留題設計參考 <a href="https://arxiv.org/abs/2407.01502">AI Agents That Matter</a>。</li>
+<li>配對、群聚與檢定力參考 <a href="https://arxiv.org/abs/2411.00640">Miller 的評測統計方法</a>。採用門檻為本計畫建議值。</li>
+</ul>
+<footer class="foot"><span>Thinkroom 0.4.0　·　2026 年 12 月 19 日</span><span>9 / 9</span></footer>
+</section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+$('print').addEventListener('click',()=>window.print());
+const scenes={
+copy:['維持補測','第二篇週報引用同一次離峰試用。來源數變多，尖峰時段的觀察值仍是零。','重複引用'],
+pass:['改判為放行','這次測的是尖峰。1.8 秒低於 2.0 秒，在題目指定的條件下，已經有充分理由放行。','採用，符合判準'],
+near:['改判為先修正','這次雖然很接近目標，但規則要求「低於」兩秒。2.0 秒剛好等於上限，仍然不合格。','採用，未通過邊界值'],
+slow:['改判為先修正','尖峰 p95 達到 6.1 秒，超過放行門檻。這筆資料否定了「尖峰也能維持兩秒內」的預測。','採用，推翻原先假說']
+};
+const buttons=(id)=>Array.from($(id).querySelectorAll('button'));
+const select=(id,target)=>buttons(id).forEach(b=>b.setAttribute('aria-pressed',String(b===target)));
+buttons('outcomes').forEach(b=>b.addEventListener('click',()=>{
+ select('outcomes',b);const [title,why,change]=scenes[b.dataset.key];const lines=$('outcome').querySelectorAll('p');
+ lines[0].textContent=title;lines[1].textContent=why;lines[2].textContent='新資料的處理方式｜'+change;
+}));
+const nums=['both','gain','loss','miss'].map($);
+const fmt=n=>Number(n.toFixed(2)).toString();
+function update(){
+ const values=nums.map(n=>n.valueAsNumber);
+ const [both,gain,loss,miss]=values;const total=both+gain+loss+miss;
+ const valid=values.every(v=>Number.isInteger(v)&&v>=0&&v<=100000)&&total>0;
+ $('change').classList.toggle('invalid',!valid);
+ if(!valid){$('change').textContent='請輸入 0 到 100,000 的整數，總題數至少為 1。';$('summary').textContent='';return}
+ const d=100*(gain-loss)/total;
+ $('change').textContent='流程組相差 '+(d>0?'+':'')+fmt(d)+' 個百分點';
+ $('summary').textContent='共 '+total+' 題。直接作答 '+fmt(100*(both+loss)/total)+'%，流程組 '+fmt(100*(both+gain)/total)+'%。救回 '+gain+' 題，退步 '+loss+' 題。';
+}
+const presets={pilot:[4,0,0,0],example:[62,12,5,21],trade:[60,10,10,20]};
+buttons('presets').forEach(b=>b.addEventListener('click',()=>{
+ select('presets',b);nums.forEach((n,i)=>n.value=presets[b.dataset.set][i]);update();
+}));
+nums.forEach(n=>n.addEventListener('input',()=>{select('presets',null);update()}));update();
+const sections=Array.from(document.querySelectorAll('.page'));
+const links=Array.from(document.querySelectorAll('nav a'));
+let last=-1;
+function mark(){
+ let active=0;sections.forEach((s,i)=>{if(s.getBoundingClientRect().top<innerHeight*.38)active=i});
+ if(active===last)return;last=active;
+ links.forEach((a,i)=>a.setAttribute('aria-current',String(i===active)));
+ const nav=links[0].parentElement, a=links[active];
+ if(nav.scrollWidth>nav.clientWidth)nav.scrollLeft=Math.max(0,a.offsetLeft-32);
+}
+addEventListener('scroll',mark,{passive:true});addEventListener('resize',mark);mark();
+</script>
+</body>
+</html>

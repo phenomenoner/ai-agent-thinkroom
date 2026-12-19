@@ -7,9 +7,10 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from typing import Any, Literal
 
+from .decision import Resolution
 from .evidence import citation, source_digest
 from .packs import get_pack
-from .rooms import TERMINAL, EvidenceRef, RoomError
+from .rooms import TERMINAL, EvidenceRef, Room, RoomError
 from .schemas import EvidenceV1, JobState, ResearchDetail
 
 Section = Literal[
@@ -157,12 +158,50 @@ def _next_read(d: ResearchDetail, local: bool, pending: list[str]) -> Row | None
     return {"tool": "thinkroom_inspect", "arguments": args}
 
 
+def _process(room: Room, sealed: bool, previous: Resolution | None) -> Row:
+    frame = room.decision_frame
+    if frame is None:
+        return {"framed": False}
+    result: Row = {
+        "framed": True,
+        "options": frame.options,
+        "uncertain_option": frame.uncertain_option,
+        "authorship": frame.authorship,
+        "authorship_verified": False,
+        "added_source_ids": room.added_source_ids,
+    }
+    if sealed:
+        return result
+    d = room.detail
+    result["counterevidence"] = [
+        {"branch_id": b.branch_id, "evidence_id": e.id}
+        for b in d.branches
+        if b.output
+        for e in b.output.contradicting_evidence
+    ]
+    # Multiple documents may just repeat one record. Never infer independence from IDs.
+    groups: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for source in d.request.sources:
+        groups[("text", source_digest(source))].append(source.id)
+        if source.reference:
+            groups[("reference", source.reference)].append(source.id)
+    result["overlap"] = [
+        {"same": kind, "source_ids": ids} for (kind, _), ids in groups.items() if len(ids) > 1
+    ]
+    if room.resolution and previous:
+        result["choice_changed"] = previous.choice != room.resolution.choice
+        result["previous_choice"] = previous.choice
+    return result
+
+
 def brief(
     d: ResearchDetail,
     *,
     local: bool = False,
     parent: ResearchDetail | None = None,
     basis: Sequence[EvidenceRef] = (),
+    room: Room | None = None,
+    previous: Resolution | None = None,
 ) -> Row:
     """Surface uncertainty prominently. Do not echo source material or the request context."""
     sealed = _sealed(d, local)
@@ -175,7 +214,7 @@ def brief(
     ]
     backend = next((a.backend for a in d.attempts if a.attempt_id == d.attempt_id), None)
     progress = d.progress
-    decision = None
+    decision: Row | None = None
     if not sealed and d.state == JobState.SUCCEEDED and (syn := d.synthesis):
         decision = {
             "disposition": syn.disposition.value,
@@ -188,6 +227,8 @@ def brief(
             "basis": [ref.model_dump() for ref in basis[:6]],
             "basis_count": len(basis),
         }
+        if room and room.resolution:
+            decision["choice"] = room.resolution.choice
     checks: list[str] = []
     warnings: list[str] = []
     counts = None if sealed else _evidence_counts(d)
@@ -210,6 +251,7 @@ def brief(
         checks.extend(check for b in d.branches if b.output for check in b.output.next_checks)
     return {
         "mode": "local" if local else "service",
+        **({"process": _process(room, sealed, previous)} if room else {}),
         "job_id": d.job_id,
         "attempt_id": d.attempt_id,
         "parent_job_id": d.request.parent_job_id,
@@ -301,10 +343,23 @@ def _rows(
     relationship: Relationship | None,
     basis: Sequence[EvidenceRef],
     parent: ResearchDetail | None,
+    room: Room | None,
+    previous: Resolution | None,
 ) -> Iterator[Row]:
     sources = {s.id: s for s in d.request.sources}
     if section == "assignment":
-        yield from _assignments(d, branch_id, local)
+        for item in _assignments(d, branch_id, local):
+            if item["kind"] == "lens" and room and room.decision_frame:
+                frame = room.decision_frame
+                idx = next(i for i, p in enumerate(d.perspectives) if p.id == branch_id)
+                item.update(
+                    options=frame.options,
+                    uncertain_option=frame.uncertain_option,
+                    decision_rule=frame.decision_rule,
+                    test=frame.test,
+                    prediction=frame.hypotheses[idx].prediction,
+                )
+            yield item
     elif section == "sources":
         for s in sources.values():
             if source_id is None:
@@ -392,10 +447,16 @@ def _rows(
         syn = d.synthesis
         yield {
             "kind": "decision",
+            **({"choice": room.resolution.choice} if room and room.resolution else {}),
             "disposition": syn.disposition.value,
             "basis": [r.model_dump() for r in basis],
             "consumed_branch_ids": syn.consumed_branch_ids,
         }
+        if room and room.resolution:
+            for dismissal in room.resolution.dismissed:
+                yield {"kind": "dismissal", **dismissal.model_dump()}
+            for update in room.resolution.updates:
+                yield {"kind": "source_impact", **update.model_dump()}
         yield from _fields(
             syn,
             (
@@ -411,7 +472,14 @@ def _rows(
             for row in _fields(alt, ("title", "description", "tradeoffs")):
                 yield {"alternative": rank, **row}
     elif section == "changes" and (change := _changes(d, parent, basis)):
+        if room and room.resolution and previous:
+            change["before_choice"] = previous.choice
+            change["after_choice"] = room.resolution.choice
+            change["choice_changed"] = previous.choice != room.resolution.choice
         yield change
+        if room and room.resolution:
+            for update in room.resolution.updates:
+                yield {"kind": "source_impact", **update.model_dump()}
         if change["parent_available"] and parent and parent.synthesis and d.synthesis:
             for version, syn in (("before", parent.synthesis), ("after", d.synthesis)):
                 for row in _fields(
@@ -433,6 +501,8 @@ def inspect_page(
     local: bool = False,
     basis: Sequence[EvidenceRef] = (),
     parent: ResearchDetail | None = None,
+    room: Room | None = None,
+    previous: Resolution | None = None,
 ) -> Row:
     if not 1 <= limit <= 20 or offset < 0:
         raise RoomError("INVALID_ARGUMENT")
@@ -461,7 +531,17 @@ def inspect_page(
     # Return a contiguous prefix. One large schema-bounded record can occupy its own page.
     remaining = 16000
     for row in _rows(
-        d, section, local, branch_id, evidence_id, source_id, relationship, basis, parent
+        d,
+        section,
+        local,
+        branch_id,
+        evidence_id,
+        source_id,
+        relationship,
+        basis,
+        parent,
+        room,
+        previous,
     ):
         if offset <= total and len(page) < limit and remaining > 0:
             remaining -= len(json.dumps(row, ensure_ascii=False))

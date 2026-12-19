@@ -11,10 +11,10 @@ from pydantic import Field, StrictInt, StringConstraints
 
 from . import __version__
 from .agent_views import Relationship, Row, Section
+from .decision import DecisionFrame
 from .local import LocalResearch
 from .rooms import BranchReport, Critique, Decision, Failure
 from .schemas import Source, StrictModel
-from .sdk import ThinkroomClient
 
 Key = Annotated[
     str,
@@ -31,11 +31,8 @@ class SharedInputs(StrictModel):
     idempotency_key: Key | None = None
 
 
-class Start(SharedInputs):
-    branch_count: Count = 3
-
-
 class OpenRoom(SharedInputs):
+    frame: DecisionFrame | None = None
     branch_count: Count | None = None
     lenses: list[Annotated[str, Field(min_length=1, max_length=240)]] | None = Field(
         default=None, min_length=2, max_length=6
@@ -54,10 +51,6 @@ class Page(Job):
     relationship: Relationship | None = None
     offset: StrictInt = Field(default=0, ge=0)
     limit: StrictInt = Field(default=5, ge=1, le=20)
-
-
-class Wait(Job):
-    wait_seconds: StrictInt = Field(default=0, ge=0, le=20)
 
 
 class Submit(Job):
@@ -102,38 +95,25 @@ class AgentTool:
         return self.operation(**parsed.model_dump(mode="json", exclude_unset=True))
 
 
-def catalog(client: ThinkroomClient | LocalResearch | None = None) -> dict[str, AgentTool]:
-    """Omit the client for storage-free discovery of local tool metadata."""
-    local = not isinstance(client, ThinkroomClient)
-    capabilities: Callable[[], Row] | None = None
-    if isinstance(client, ThinkroomClient):
-        capabilities = client.capabilities
-    elif client is not None:
-        capabilities = partial(local_capabilities, client)
+def catalog(client: LocalResearch | None = None) -> dict[str, AgentTool]:
+    """Omit the client for storage-free discovery of tool metadata."""
+    capabilities = partial(local_capabilities, client) if client is not None else None
     tools = {
         "thinkroom_capabilities": AgentTool(
-            "Check mode, readiness and limits before research. Scripted results are demonstrations.",
+            "Check local readiness and limits. No model requests, network service or child agents.",
             StrictModel,
             capabilities,
             read_only=True,
         ),
         "thinkroom_research": AgentTool(
-            (
-                "Open a private room. Supply 2–6 distinct lenses or use domain defaults. The caller supplies analysis. No model is invoked."
-                if local
-                else "Submit a provider research job. Reuse one stable idempotency key for the same request. Read the returned job_id with thinkroom_brief."
-            ),
-            OpenRoom if local else Start,
+            "Open a private local decision. Prefer frame with options, decision_rule, uncertain_option, test and 2–6 hypotheses (claim, prediction). Otherwise supply lenses. You supply the analysis.",
+            OpenRoom,
             client.research if client is not None else None,
             creates=True,
         ),
         "thinkroom_brief": AgentTool(
-            (
-                "Resume by job_id. Read pending branches, phase, evidence coverage, decision, dissent and next checks."
-                if local
-                else "Read compact status or decision, including omissions, dissent and evidence counts. Wait up to 20 seconds for completion without cancelling."
-            ),
-            Job if local else Wait,
+            "Resume a local decision. Read the next step, pending branches, counterevidence, warnings, and any final choice.",
+            Job,
             client.brief if client is not None else None,
             read_only=True,
         ),
@@ -162,33 +142,25 @@ def catalog(client: ThinkroomClient | LocalResearch | None = None) -> dict[str, 
             destructive=True,
         ),
     }
-    if not isinstance(client, ThinkroomClient):
-        tools.update(
-            {
-                "thinkroom_submit_branch": AgentTool(
-                    "Commit one assigned analysis or an explicit error. With source_id, evidence must be an exact excerpt. Results stay sealed until every branch reports.",
-                    Submit,
-                    client.branch if client is not None else None,
-                ),
-                "thinkroom_critique": AgentTool(
-                    "After all branches report, compare their claims, name dissent and missing tests, and assess each successful branch exactly once.",
-                    Challenge,
-                    client.critique if client is not None else None,
-                ),
-                "thinkroom_decide": AgentTool(
-                    "After critique, record a decision and its actual branch/evidence pairs. Preserve uncertainty. Choose NEED_MORE_EVIDENCE when appropriate.",
-                    Resolve,
-                    client.decide if client is not None else None,
-                ),
-            }
-        )
-    else:
-        tools["thinkroom_get_research"] = AgentTool(
-            "Retrieve the entire service job including original inputs. Prefer brief or inspect for bounded reads.",
-            Job,
-            client.get,
-            read_only=True,
-        )
+    tools.update(
+        {
+            "thinkroom_submit_branch": AgentTool(
+                "Commit one assigned analysis or an explicit error. With source_id, evidence must be an exact excerpt. Results stay sealed until every branch reports.",
+                Submit,
+                client.branch if client is not None else None,
+            ),
+            "thinkroom_critique": AgentTool(
+                "After all branches report, compare their claims, name dissent and missing tests, and assess each successful branch exactly once.",
+                Challenge,
+                client.critique if client is not None else None,
+            ),
+            "thinkroom_decide": AgentTool(
+                "Cite branch/evidence pairs after critique. With a frame, choose an option, cite or dismiss each contradiction with a reason, and account for each new source in updates. Use NEED_MORE_EVIDENCE for the uncertain option.",
+                Resolve,
+                client.decide if client is not None else None,
+            ),
+        }
+    )
     return tools
 
 
@@ -198,6 +170,10 @@ def local_capabilities(client: LocalResearch) -> Row:
         "ready": client.ready(),
         "version": __version__,
         "provider_requests": False,
+        "local_only": True,
+        "decision_frame": True,
+        "counterevidence_accounting": True,
+        "source_impacts": True,
         "authorship": "caller_supplied",
         "verification": "exact excerpts only; factual claims remain unverified",
         "branch_count": {"min": 2, "max": 6},
