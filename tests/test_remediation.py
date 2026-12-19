@@ -5397,8 +5397,12 @@ def test_engine_has_no_process_infrastructure_composition_dependency():
 
 def test_normative_migration_policy_is_versioned_and_fail_closed():
     root = Path(__file__).parents[1]
-    specification = (root / "docs/specification.md").read_text()
-    operations = (root / "docs/OPERATIONS.md").read_text()
+    current = (root / "docs/specification.md").read_text()
+    installation = (root / "docs/INSTALLATION.md").read_text()
+    assert "No downgrade support for new framed data" in current
+    assert "Never point the notebook at an HTTP service database" in installation
+    specification = (root / "docs/specification-service-v03.md").read_text()
+    operations = (root / "docs/legacy-service.md").read_text()
     v024_contract = "The exact canonical v0.2.4 provider-call schema may migrate to v0.2.5"
     v025_contract = "exact canonical v0.2.5 schema may migrate to v0.2.6"
     assert v024_contract in specification

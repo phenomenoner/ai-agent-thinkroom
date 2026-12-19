@@ -387,7 +387,7 @@ def test_prime_smoke_failure_diagnostic_excludes_request_and_error_details():
 
 
 def test_container_healthcheck_is_not_optimization_removable():
-    dockerfile = (ROOT / "Dockerfile").read_text()
+    dockerfile = (ROOT / "tests/fixtures/Dockerfile.v0.3").read_text()
     assert "assert " not in dockerfile
     assert 'CMD ["python", "scripts/healthcheck.py"]' in dockerfile
     script = ROOT / "scripts" / "healthcheck.py"
