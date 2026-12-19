@@ -1,6 +1,6 @@
 # Thinkroom
 
-[繁體中文](README.zh-TW.md) · [Release files](https://github.com/phenomenoner/ai-agent-thinkroom/releases) · [Agent workflow](docs/agent-workflows.md) · [Decision evaluation](docs/evaluation.md)
+[繁體中文](README.zh-TW.md) · [Release files](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.1) · [Agent workflow](docs/agent-workflows.md) · [Decision evaluation](docs/evaluation.md)
 
 **A local decision process for AI agents.** Before choosing an action, specify what observation would change it. Compare competing predictions, account for contradictory evidence and revisit the decision when the facts change.
 

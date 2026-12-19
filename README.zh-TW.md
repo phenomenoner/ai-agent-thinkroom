@@ -1,6 +1,6 @@
 # Thinkroom
 
-[English](README.md) · [版本下載](https://github.com/phenomenoner/ai-agent-thinkroom/releases) · [Agent 操作範例](docs/agent-workflows.md) · [產品規劃與評測設計](docs/local-decision-process/index.html) · [PDF](docs/local-decision-process/Thinkroom-0.4.0.zh-TW.pdf)
+[English](README.md) · [下載 v0.4.1](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.1) · [Agent 操作範例](docs/agent-workflows.md) · [產品規劃與評測設計](docs/local-decision-process/index.html) · [PDF](docs/local-decision-process/Thinkroom-0.4.0.zh-TW.pdf)
 
 **Thinkroom 是給 AI Agent 用的本機決策工具。** 先寫清楚要選什麼、哪筆證據足以改變選擇，再比較不同假說。之後出現新資料，可以回頭看當時的判準、反對理由，以及這次改判的依據。
 

@@ -4,7 +4,7 @@ Use one trusted Linux user or a WSL distribution, Python 3.12+ and uv. The Windo
 
 ## Install a release
 
-For the 0.4.1 commands below, use a build of 0.4.1 or download the [six matching assets](https://github.com/phenomenoner/ai-agent-thinkroom/releases) into a new private directory. The archive and checksums are included. Verify the release identity separately before trusting any verifier.
+Download the [six matching assets](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.1) into a new private directory. The archive and checksums are included. Verify the release identity separately before trusting any verifier.
 
 ```bash
 sha256sum -c SHA256SUMS

@@ -2,7 +2,7 @@
 
 All notable changes to Thinkroom are documented here.
 
-## 0.4.1 - Unreleased
+## 0.4.1 - 2026-12-19
 
 - Agents can discover a comparison by task name, even in hosts that omit Skill descriptions. The instructions distinguish when to compare competing explanations, check a single fact, resume an existing decision or proceed directly.
 - Local MCP discovery gives agents a read-only starting point. The installer accepts an unmodified 0.4.0 receipt and preserves the explicit `thinkroom-trigger` entry. Installation itself stays explicit.
