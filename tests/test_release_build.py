@@ -236,7 +236,8 @@ def test_native_process_is_the_release_authority_and_docker_is_operator_owned():
     agents = (ROOT / "AGENTS.md").read_text()
     operations = (ROOT / "docs" / "OPERATIONS.md").read_text()
 
-    assert "The native stdio process is the v0.4 release authority." in specification
+    assert "The native stdio process defines the local release contract." in specification
+    assert "Verify the same wheel on Linux and native Windows x64." in specification
     assert "Docker is an operator-owned reference integration" in specification
     assert "requirements-production.txt" in specification
     assert "requirements-production.txt" in agents
