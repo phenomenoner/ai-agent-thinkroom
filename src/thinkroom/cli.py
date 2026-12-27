@@ -53,7 +53,8 @@ def _read_json() -> Any:
 
 @app.command()
 def local(
-    directory: Annotated[Path | None, typer.Option("--directory")] = None,
+    # Accept strings so the CLI parser cannot stat an unadmitted notebook path.
+    directory: Annotated[str | None, typer.Option("--directory")] = None,
     tool: Annotated[str | None, typer.Argument()] = None,
     schema: bool = False,
 ) -> None:
@@ -85,7 +86,7 @@ def local(
     if not isinstance(payload, dict):
         raise typer.BadParameter("INVALID_ARGUMENT: expected an object")
     try:
-        result = invoke_tool(catalog(open_notebook(directory)), name, payload, local=True)
+        result = invoke_tool(catalog(open_notebook(Path(directory))), name, payload, local=True)
     except (NotebookOpenError, ToolError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from None
@@ -95,7 +96,7 @@ def local(
 @app.command()
 def mcp(
     local: Annotated[
-        Path | None,
+        str | None,
         typer.Option(
             "--local",
             help="Caller-operated research in a private directory, without a provider or service.",
@@ -107,7 +108,7 @@ def mcp(
     from .mcp import run_stdio
 
     try:
-        run_stdio(local if local is not None else Path.home() / ".thinkroom-local")
+        run_stdio(Path(local) if local is not None else Path.home() / ".thinkroom-local")
     except NotebookOpenError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from None

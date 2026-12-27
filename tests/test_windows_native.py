@@ -149,3 +149,42 @@ def test_dont_resolve_a_database_reparse_target(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="reparse"):
         LocalResearch(book)
     assert not list(other.iterdir())
+
+
+@pytest.mark.parametrize("command", ["local", "mcp"])
+@pytest.mark.parametrize("suffix", [r"notebook-check:stream", r"notebook-check\..\book"])
+def test_cli_rejects_ambiguous_directory_before_any_lookup(tmp_path, monkeypatch, command, suffix):
+    from typer.testing import CliRunner
+
+    from thinkroom import windows_storage
+    from thinkroom.cli import app
+
+    value = str(tmp_path / suffix)
+    lookups = []
+
+    def intercept(operation):
+        def observe(path, *args, **kwargs):
+            if isinstance(path, (str, bytes, os.PathLike)) and "notebook-check" in os.fsdecode(
+                path
+            ):
+                lookups.append(operation.__name__)
+                raise FileNotFoundError
+            return operation(path, *args, **kwargs)
+
+        return observe
+
+    def unexpected_drive(*args):
+        pytest.fail("drive lookup before lexical validation")
+
+    monkeypatch.setattr(os, "stat", intercept(os.stat))
+    monkeypatch.setattr(os, "lstat", intercept(os.lstat))
+    monkeypatch.setattr(windows_storage.wf, "GetDriveType", unexpected_drive)
+    argv = (
+        ["mcp", "--local", value]
+        if command == "mcp"
+        else ["local", "--directory", value, "capabilities"]
+    )
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 1 and "LOCAL_STORAGE_UNAVAILABLE" in result.output
+    assert "notebook-check" not in result.output
+    assert lookups == []
