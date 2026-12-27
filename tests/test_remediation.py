@@ -6405,10 +6405,16 @@ async def test_global_405_and_413_actual_responses_match_openapi(tmp_path):
     assert "405" in schema["paths"]["/api/v1/research"]["post"]["responses"]
 
 
-def test_bundled_skills_claim_only_the_native_secure_platform():
+def test_bundled_skills_declare_the_supported_native_platforms():
+    import yaml
+
     root = Path(__file__).parents[1] / "src/thinkroom/bundled_skills"
-    for skill in root.glob("*/SKILL.md"):
-        assert 'platforms: "linux"' in skill.read_text()
+    skills = sorted(root.glob("*/SKILL.md"))
+    assert len(skills) == 4
+    for skill in skills:
+        header = skill.read_text(encoding="utf-8").split("---", 2)[1]
+        platforms = yaml.safe_load(header)["metadata"]["platforms"]
+        assert [name.strip() for name in platforms.split(",")] == ["linux", "windows"]
 
 
 def test_embedded_sdk_returns_the_durable_research_detail_shape(tmp_path):
