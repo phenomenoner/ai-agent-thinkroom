@@ -85,7 +85,7 @@ jobs:
           uv lock --check
           uv sync --locked --all-extras --dev
           uv run mypy --platform win32 --follow-imports=silent src/thinkroom/windows_storage.py src/thinkroom/windows_skills.py scripts/build_release.py
-          uv run pytest -q tests/test_agent_rooms.py tests/test_agent_tools.py tests/test_local_decisions.py tests/test_notebook_storage.py tests/test_paired_evaluation.py tests/test_release_build.py tests/test_skill_update.py tests/test_windows_native.py
+          uv run python -I tests/windows_ci.py pytest -q tests/test_agent_rooms.py tests/test_agent_tools.py tests/test_local_decisions.py tests/test_notebook_storage.py tests/test_paired_evaluation.py tests/test_release_build.py tests/test_skill_update.py tests/test_windows_native.py
           python scripts/build_release.py --out-dir "$env:RUNNER_TEMP/windows-build"
       - name: Download the archives exercised on Linux
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -106,9 +106,7 @@ jobs:
           uv pip install --python $python --no-deps $wheel[0].FullName
           & $python scripts/verify_locked_runtime.py uv.lock --write-manifest $manifest
           & $python scripts/verify_locked_runtime.py uv.lock --manifest $manifest
-          foreach ($check in 'package','agent','process') {
-            & "$runtime/Scripts/thinkroom.exe" verify $check
-          }
+          & ./.venv/Scripts/python.exe -I tests/windows_ci.py verify
 
 # Docker is intentionally absent: it is operator-owned reference material,
 # not part of the native-process release contract.
