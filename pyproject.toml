@@ -1,6 +1,6 @@
 [project]
 name = "thinkroom"
-version = "0.4.1"
+version = "0.5.0"
 description = "Local decision process for AI agents with competing predictions, evidence review and paired evaluation"
 keywords = ["mcp", "codex", "ai-agents", "research", "decision-support", "citations"]
 readme = "README.md"
@@ -14,6 +14,7 @@ dependencies = [
   "pydantic>=2.12",
   "typer>=0.12",
   "mcp>=1.29.1,<2",
+  "pywin32>=311; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

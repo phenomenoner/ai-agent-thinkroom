@@ -5717,7 +5717,7 @@ def test_skills_known_profiled_receipt_migrates_directly(version, tmp_path):
     assert install(target) == planned
     assert {item["classification"] for item in skill_status(target)} == {"EXACT"}
     receipt = json.loads((target / ".thinkroom/skills-receipt-v1.json").read_text())
-    assert receipt["bundle_version"] == "0.4.1"
+    assert receipt["bundle_version"] == "0.5.0"
     assert len(receipt["files"]) == 8
 
 

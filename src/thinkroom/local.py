@@ -12,13 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from .agent_views import Relationship, Row, Section, brief, inspect_page
-from .database_paths import (
-    _assert_database_identity_token,
-    _assert_database_path_custody,
-    _assert_database_sidecar_custody,
-    _reserve_database_path,
-    canonical_database_path,
-)
+from .database_paths import _assert_database_identity_token, canonical_database_path
 from .decision import DecisionFrame
 from .notebook_journal import check_recovery, inspect_journals
 from .rooms import (
@@ -33,6 +27,21 @@ from .rooms import (
 )
 from .schemas import JobState, PerspectiveV1, ResearchRequest, Source
 from .sqlite_files import family_signatures, recovery_copy
+
+if os.name == "nt":
+    from .windows_storage import (
+        _assert_database_path_custody,
+        _assert_database_sidecar_custody,
+        _reserve_database_path,
+        notebook_lock,
+        prepare_directory,
+    )
+else:
+    from .database_paths import (
+        _assert_database_path_custody,
+        _assert_database_sidecar_custody,
+        _reserve_database_path,
+    )
 
 _MAX_ROOM_BYTES = 10_000_000
 _APPLICATION_ID = 0x54485231  # THR1
@@ -51,8 +60,13 @@ def open_notebook(directory: Path) -> LocalResearch:
     try:
         return LocalResearch(directory)
     except (OSError, ValueError, RuntimeError, sqlite3.Error):
+        private = (
+            "a private local NTFS directory"
+            if os.name == "nt"
+            else "a private local directory (mode 0700)"
+        )
         raise NotebookOpenError(
-            "LOCAL_STORAGE_UNAVAILABLE. Use a private Linux directory (0700) owned by "
+            f"LOCAL_STORAGE_UNAVAILABLE. Use {private} owned by "
             "the current user. Check the existing notebook format and file permissions."
         ) from None
 
@@ -60,6 +74,10 @@ def open_notebook(directory: Path) -> LocalResearch:
 @contextmanager
 def _notebook_lock(directory: Path) -> Iterator[None]:
     """Serialize admission through close across all local callers, even on first use."""
+    if os.name == "nt":
+        with notebook_lock(directory):
+            yield
+        return
     import fcntl
 
     # A directory lock covers missing files and recovery sidecars, without adding
@@ -86,9 +104,16 @@ class LocalResearch:
 
     def __init__(self, directory: Path):
         # Use the same path protections as the service, but never its queue or database.
-        self.path = Path(canonical_database_path(str(directory / "agent-rooms.sqlite3")))
-        if not self.path.parent.exists():
-            self.path.parent.mkdir(mode=0o700, exist_ok=True)
+        database = directory / "agent-rooms.sqlite3"
+        if os.name == "nt":
+            # Validate each component by handle. Resolving an unchecked final
+            # reparse point could contact a remote target before admission.
+            prepare_directory(directory)
+            self.path = database
+        else:
+            self.path = Path(canonical_database_path(str(database)))
+            if not self.path.parent.exists():
+                self.path.parent.mkdir(mode=0o700, exist_ok=True)
         self.identity: tuple[int, int]
         with self._connection(initialize=True):
             pass
@@ -103,6 +128,8 @@ class LocalResearch:
 
     def _check_directory(self) -> None:
         _assert_database_path_custody(self.path)
+        if os.name == "nt":
+            return
         parent = self.path.parent.stat()
         if parent.st_uid != os.geteuid() or parent.st_mode & 0o077:
             raise ValueError("local research requires a private directory (mode 0700)")

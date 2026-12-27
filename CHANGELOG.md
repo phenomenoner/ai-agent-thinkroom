@@ -2,6 +2,13 @@
 
 All notable changes to Thinkroom are documented here.
 
+## 0.5.0 - 2026-12-28
+
+- Run local stdio MCP, the JSON CLI and the Skill installer directly on Windows x64 with Python 3.13. The calling agent still supplies the analysis.
+- Keep Windows notebooks private on a fixed NTFS drive. Recheck ownership, permissions and file identity on use and serialize access by directory identity.
+- Upgrade an unmodified 0.4.1 Skill bundle with its receipt. Preserve local edits and refuse unsafe targets.
+- Keep the local notebook format and ten-tool interface unchanged. See the [installation and recovery guide](docs/INSTALLATION.md) before switching clients.
+
 ## 0.4.1 - 2026-12-19
 
 - Agents can discover a comparison by task name, even in hosts that omit Skill descriptions. The instructions distinguish when to compare competing explanations, check a single fact, resume an existing decision or proceed directly.

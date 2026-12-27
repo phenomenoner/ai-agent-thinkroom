@@ -1,6 +1,6 @@
 # Thinkroom
 
-[English](README.md) · [下載 v0.4.1](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.1) · [Agent 操作範例](docs/agent-workflows.md) · [產品規劃與評測設計](docs/local-decision-process/index.html) · [PDF](docs/local-decision-process/Thinkroom-0.4.0.zh-TW.pdf)
+[English](README.md) · [下載 v0.5.0](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.5.0) · [Agent 操作範例](docs/agent-workflows.md) · [產品規劃與評測設計](docs/local-decision-process/index.html) · [PDF](docs/local-decision-process/Thinkroom-0.4.0.zh-TW.pdf)
 
 **Thinkroom 是給 AI Agent 用的本機決策工具。** 先寫清楚要選什麼、哪筆證據足以改變選擇，再比較不同假說。之後出現新資料，可以回頭看當時的判準、反對理由，以及這次改判的依據。
 
@@ -19,20 +19,20 @@
 
 Thinkroom 透過 stdio MCP 或 JSON 命令列運作。模型選擇、查資料和實驗由呼叫端 Agent 負責。Thinkroom 不需要 API 金鑰，不會啟動網路服務、派遣其他 Agent 或建立專案工作區。呼叫端自己的模型仍可能連網並產生費用。
 
-在 Linux 或 WSL 的原生 Linux 檔案系統，準備 Python 3.12 以上版本與 uv。從原始碼目錄執行以下指令，可以用暫存資料測試中斷接手與重新評估。
+準備 uv 和 Python。Linux 使用 Python 3.12 以上版本，Windows x64 使用 Python 3.13。從原始碼目錄執行以下指令，可以用暫存資料測試中斷接手與重新評估。
 
 ```bash
 uv sync --locked --all-extras --dev
 uv run thinkroom verify agent
 ```
 
-安裝正式版時，請將同一版的 **6 個附件** 下載到空目錄，核對發行頁的雜湊，再使用全新的環境。驗證程式會記錄及比對實際安裝的套件名稱與版本。
+安裝正式版時，請將同一版的 **6 個附件** 下載到空目錄，核對發行頁的雜湊，再使用全新的環境。驗證程式會記錄及比對實際安裝的套件名稱與版本。以下示範 Linux。Windows 使用者請看 [PowerShell 安裝與原生 MCP 設定](docs/INSTALLATION.md#windows-powershell)，可直接用本機的 Python 啟動。
 
 ```bash
 sha256sum -c SHA256SUMS
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
-uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.1-py3-none-any.whl
+uv pip install --python .venv/bin/python --no-deps thinkroom-0.5.0-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest installed.json
 .venv/bin/python verify_locked_runtime.py uv.lock --manifest installed.json
 . .venv/bin/activate
@@ -41,7 +41,7 @@ thinkroom verify process
 thinkroom verify agent
 ```
 
-在 Agent 的 MCP 設定加入以下內容，換成實際的絕對路徑。單獨執行 `thinkroom mcp` 預設使用 `~/.thinkroom-local`。
+以下是 Linux 的 MCP 設定範例。請換成實際的絕對路徑，筆記本應放在原生 Linux 檔案系統或 Windows 本機固定式 NTFS 磁碟的私人目錄。單獨執行 `thinkroom mcp` 預設使用 `~/.thinkroom-local`。
 
 ```toml
 [mcp_servers.thinkroom]
@@ -49,7 +49,7 @@ command = "/absolute/path/to/.venv/bin/thinkroom"
 args = ["mcp", "--local", "/absolute/private/decisions"]
 ```
 
-重新啟動 MCP 連線，請 Agent 呼叫 `thinkroom_capabilities`，確認回傳 `version=0.4.1`、`mode=local`、`ready=true`、`decision_frame=true` 和 `provider_requests=false`。[安裝指南](docs/INSTALLATION.md) 另有 Windows 搭配 WSL、安裝 Skill、更新及還原的做法。
+重新啟動 MCP 連線，請 Agent 呼叫 `thinkroom_capabilities`，確認回傳 `version=0.5.0`、`mode=local`、`ready=true`、`decision_frame=true` 和 `provider_requests=false`。[安裝指南](docs/INSTALLATION.md) 另有 Windows 原生設定、安裝 Skill、更新及還原的做法。
 
 ## 什麼情況下 Agent 該主動用 Thinkroom？
 

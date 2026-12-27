@@ -3,9 +3,9 @@ name: thinkroom-operate
 description: Run a local comparison once selected, continue a known decision, or reassess it when new evidence arrives. Read an existing decision before starting another. Skip routine work.
 license: MIT
 metadata:
-  version: "0.4.1"
+  version: "0.5.0"
   author: "CK, Martin (Hermes Agent)"
-  platforms: "linux"
+  platforms: "linux, windows"
   tags: "thinkroom, research, operations"
 ---
 

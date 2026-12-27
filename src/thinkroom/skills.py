@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ctypes
-import fcntl
 import hashlib
 import json
 import os
@@ -9,11 +8,27 @@ import secrets
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .windows_skills import WindowsTree
 
 BUNDLE = Path(__file__).parent / "bundled_skills"
 RECEIPT_REL = Path(".thinkroom/skills-receipt-v1.json")
 _KNOWN_PREVIOUS_RECEIPTS = {
+    "aa669dbd1305b0cfde9a8fa707060b5ac41d0b7621f563f859cd9a13eba24f53": {
+        "bundle_version": "0.4.1",
+        "files": {
+            "thinkroom-install/SKILL.md": "95f9893fccae9ced37c139be43f53472191aedf079ab0f977e6802e153816ba2",
+            "thinkroom-install/agents/openai.yaml": "f8e4e48ed350ffe45715b61599e066352fd39c8d3ab04f671db80210aba400b2",
+            "thinkroom-operate/SKILL.md": "0daeed08e2f290943cf8666f2798e295d253d4bd8183434e4fbcb3169c6adf32",
+            "thinkroom-operate/agents/openai.yaml": "b52582f3fb19fb89f004591c8ea7bf3680a4937401ec1945e2e945e0ba552091",
+            "thinkroom-trigger/SKILL.md": "986e14d75a24fe72456d75b7c6a8f067ada03f8eb1f66ec37c284b7ea8ae3669",
+            "thinkroom-trigger/agents/openai.yaml": "b704085d2e9d28620b6abcf5254f9c5d6feade97a3cf923195483df790e5d746",
+            "thinkroom-compare-options-and-test-hypotheses/SKILL.md": "c4bec62bc11a442addde766bf563d174de2ae6f6abf5b3fddffdf94a2970bb01",
+            "thinkroom-compare-options-and-test-hypotheses/agents/openai.yaml": "887c3537156c0f4a2f3857140bba6ed9272741e035a778b1b0e82bd53029aaa5",
+        },
+    },
     "93cb2ea6971d86e5590a3a7eebf86799ae1317aa6df4f03e1d66c99bd95e6b5f": {
         "bundle_version": "0.4.0",
         "files": {
@@ -225,6 +240,8 @@ def _manifest() -> tuple[dict[str, Any], bytes, dict[str, bytes]]:
             not isinstance(rel, str)
             or "\\" in rel
             or path.is_absolute()
+            or path.drive
+            or ":" in rel
             or path.as_posix() != rel
             or ".." in path.parts
             or rel in seen
@@ -279,7 +296,11 @@ def _preflight_managed_path(root: Path, relative: str | Path) -> None:
             value = current.lstat()
         except FileNotFoundError:
             return
-        if stat.S_ISLNK(value.st_mode):
+        if stat.S_ISLNK(value.st_mode) or (
+            os.name == "nt"
+            and getattr(value, "st_file_attributes", stat.FILE_ATTRIBUTE_REPARSE_POINT)
+            & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
             raise ValueError("unsafe target path")
         final = index == len(parts) - 1
         if final:
@@ -293,6 +314,16 @@ def _preflight_install(
     root: Path, manifest: dict[str, Any], raw_manifest: bytes
 ) -> list[dict[str, str]]:
     _safe_target(root)
+    if os.name == "nt":
+        if not root.exists():
+            return [
+                {"path": entry["path"], "classification": "ADD"} for entry in manifest["entries"]
+            ]
+        tree = _open_tree(root, create=False)
+        try:
+            return _inspect_managed(tree, manifest, raw_manifest)[1]
+        finally:
+            tree.close()
     managed = [*[entry["path"] for entry in manifest["entries"]], RECEIPT_REL.as_posix()]
     for relative in managed:
         _preflight_managed_path(root, relative)
@@ -328,6 +359,16 @@ def _preflight_install(
 
 def _safe_target(root: Path, *, create: bool = False) -> None:
     absolute = root.absolute()
+    if os.name == "nt":
+        from .windows_storage import check_path, plain
+
+        check_path(root)
+        for folder in (*reversed(root.parents), root):
+            try:
+                plain(folder, True)
+            except FileNotFoundError:
+                break
+        _preflight_managed_path(root, RECEIPT_REL)
     current = Path(absolute.anchor)
     for part in absolute.parts[1:]:
         current = current / part
@@ -362,6 +403,8 @@ _AT_SYMLINK_FOLLOW = 0x400
 _RENAMEAT2: Any
 _LINKAT: Any
 try:
+    if os.name == "nt":
+        raise OSError("POSIX directory handles are unavailable")
     _LIBC = ctypes.CDLL(None, use_errno=True)
     _RENAMEAT2 = _LIBC.renameat2
     _RENAMEAT2.argtypes = [
@@ -478,6 +521,8 @@ class _SecureTree:
         self.root_fd = current
         _assert_trusted_managed_dir(os.fstat(self.root_fd))
         try:
+            import fcntl
+
             fcntl.flock(self.root_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
             self.close()
@@ -536,6 +581,24 @@ class _SecureTree:
             current = known[0]
         _assert_trusted_managed_dir(os.fstat(current))
         return current, path.name
+
+    def snapshot(self, relative: str, *, create: bool = False) -> _Snapshot:
+        return _snapshot_at(*self.parent(relative, create=create))
+
+    def publish(self, relative: str, data: bytes, before: _Snapshot) -> _Snapshot:
+        fd, name = self.parent(relative, create=False)
+        if before.data is None:
+            return _atomic_write_at(fd, name, data, before)
+        return _replace_at(fd, name, data, before)
+
+    def restore(self, relative: str, original: _Snapshot) -> None:
+        _restore_at(*self.parent(relative, create=False), original)
+
+    def remove(self, relative: str, snapshot: _Snapshot) -> None:
+        _unlink_at(*self.parent(relative, create=False), snapshot)
+
+    def rollback(self, relative: str, installed: _Snapshot, original: _Snapshot) -> None:
+        _rollback_publish_at(*self.parent(relative, create=False), installed, original)
 
     def verify(self) -> None:
         current = os.dup(self._anchor_fd)
@@ -826,63 +889,77 @@ def plan(target: str | Path) -> list[dict[str, str]]:
     return _preflight_install(root, manifest, raw)
 
 
+def _open_tree(root: Path, *, create: bool) -> _SecureTree | WindowsTree:
+    if os.name == "nt":
+        from .windows_skills import WindowsTree
+
+        return WindowsTree(root, create=create)
+    return _SecureTree(root, create=create)
+
+
+def _inspect_managed(
+    tree: _SecureTree | WindowsTree,
+    manifest: dict[str, Any],
+    raw: bytes,
+) -> tuple[dict[str, _Snapshot], list[dict[str, str]]]:
+    receipt_rel = RECEIPT_REL.as_posix()
+    managed = [*[e["path"] for e in manifest["entries"]], receipt_rel]
+    accepted: dict[str, _Snapshot] = {}
+    for relative in managed:
+        try:
+            accepted[relative] = tree.snapshot(relative)
+        except FileNotFoundError:
+            accepted[relative] = _Snapshot(None, None)
+    receipt_snapshot = accepted[receipt_rel]
+    receipt_data: dict[str, Any] | None = None
+    if receipt_snapshot.data is not None:
+        receipt_data = _validate_receipt_bytes(receipt_snapshot.data, manifest, raw)
+    receipt_exists = receipt_snapshot.data is not None
+    receipt_files = (
+        {item["path"]: item["sha256"] for item in receipt_data["files"]}
+        if receipt_data is not None
+        else {}
+    )
+    classifications = []
+    for entry in manifest["entries"]:
+        snapshot = accepted[entry["path"]]
+        previous_digest = receipt_files.get(entry["path"])
+        if not receipt_exists:
+            state = "DIVERGED" if snapshot.data is not None else "ADD"
+        elif previous_digest is None:
+            state = "DIVERGED" if snapshot.data is not None else "ADD"
+        elif snapshot.data is None:
+            state = "DIVERGED"
+        else:
+            actual_digest = hashlib.sha256(snapshot.data).hexdigest()
+            if actual_digest != previous_digest:
+                state = "DIVERGED"
+            else:
+                state = "EXACT" if previous_digest == entry["sha256"] else "UPDATE"
+        classifications.append({"path": entry["path"], "classification": state})
+    return accepted, classifications
+
+
 def install(target: str | Path) -> list[dict[str, str]]:
     manifest, raw, payloads = _manifest()
     root = Path(target)
     preflight = _preflight_install(root, manifest, raw)
     if any(item["classification"] == "DIVERGED" for item in preflight):
         raise ValueError("DIVERGED managed or unmanaged target")
-    tree = _SecureTree(root, create=True)
-    records: dict[str, tuple[int, str, _Snapshot]] = {}
-    accepted: dict[str, _Snapshot] = {}
+    tree = _open_tree(root, create=True)
     applied: list[tuple[str, _Snapshot, _Snapshot]] = []
     receipt_rel = RECEIPT_REL.as_posix()
     managed = [*[e["path"] for e in manifest["entries"]], receipt_rel]
     try:
-        for relative in managed:
-            try:
-                parent_fd, name = tree.parent(relative, create=False)
-            except FileNotFoundError:
-                accepted[relative] = _Snapshot(None, None)
-            else:
-                accepted[relative] = _snapshot_at(parent_fd, name)
-        receipt_snapshot = accepted[receipt_rel]
-        receipt_data: dict[str, Any] | None = None
-        if receipt_snapshot.data is not None:
-            receipt_data = _validate_receipt_bytes(receipt_snapshot.data, manifest, raw)
-        receipt_exists = receipt_snapshot.data is not None
-        receipt_files = (
-            {item["path"]: item["sha256"] for item in receipt_data["files"]}
-            if receipt_data is not None
-            else {}
-        )
-        classifications = []
-        for entry in manifest["entries"]:
-            snapshot = accepted[entry["path"]]
-            previous_digest = receipt_files.get(entry["path"])
-            if not receipt_exists:
-                state = "DIVERGED" if snapshot.data is not None else "ADD"
-            elif previous_digest is None:
-                state = "DIVERGED" if snapshot.data is not None else "ADD"
-            elif snapshot.data is None:
-                state = "DIVERGED"
-            else:
-                actual_digest = hashlib.sha256(snapshot.data).hexdigest()
-                if actual_digest != previous_digest:
-                    state = "DIVERGED"
-                else:
-                    state = "EXACT" if previous_digest == entry["sha256"] else "UPDATE"
-            classifications.append({"path": entry["path"], "classification": state})
+        accepted, classifications = _inspect_managed(tree, manifest, raw)
         if classifications != preflight or any(
             item["classification"] == "DIVERGED" for item in classifications
         ):
             raise ValueError("DIVERGED managed or unmanaged target")
         for relative in managed:
-            parent_fd, name = tree.parent(relative, create=True)
-            snapshot = _snapshot_at(parent_fd, name)
+            snapshot = tree.snapshot(relative, create=True)
             if not _same_snapshot(snapshot, accepted[relative]):
                 raise ValueError("target path changed during mutation")
-            records[relative] = (parent_fd, name, snapshot)
         receipt_bytes = (
             json.dumps(
                 {
@@ -900,23 +977,18 @@ def install(target: str | Path) -> list[dict[str, str]]:
         ).encode()
         staged = [(entry["path"], payloads[entry["path"]]) for entry in manifest["entries"]]
         for relative, data in [*staged, (receipt_rel, receipt_bytes)]:
-            parent_fd, name, snapshot = records[relative]
+            snapshot = accepted[relative]
             if snapshot.data == data:
                 continue
-            installed = (
-                _atomic_write_at(parent_fd, name, data, snapshot)
-                if snapshot.data is None
-                else _replace_at(parent_fd, name, data, snapshot)
-            )
+            installed = tree.publish(relative, data, snapshot)
             applied.append((relative, installed, snapshot))
         tree.verify()
         return classifications
     except BaseException:
         rollback_error: BaseException | None = None
         for relative, installed, original in reversed(applied):
-            parent_fd, name, _ = records[relative]
             try:
-                _rollback_publish_at(parent_fd, name, installed, original)
+                tree.rollback(relative, installed, original)
             except BaseException as exc:
                 if rollback_error is None:
                     rollback_error = exc
@@ -944,38 +1016,37 @@ def uninstall(target: str | Path) -> None:
     if not root.exists():
         return
     manifest, raw, _ = _manifest()
-    tree = _SecureTree(root, create=False)
+    tree = _open_tree(root, create=False)
     receipt_rel = RECEIPT_REL.as_posix()
-    records: dict[str, tuple[int, str, _Snapshot]] = {}
+    records: dict[str, _Snapshot] = {}
     deleted: list[str] = []
     try:
-        receipt_parent, receipt_name = tree.parent(receipt_rel, create=False)
-        receipt_snapshot = _snapshot_at(receipt_parent, receipt_name)
+        try:
+            receipt_snapshot = tree.snapshot(receipt_rel)
+        except FileNotFoundError:
+            return
         if receipt_snapshot.data is None:
             return
-        records[receipt_rel] = (receipt_parent, receipt_name, receipt_snapshot)
+        records[receipt_rel] = receipt_snapshot
         data = _validate_receipt_bytes(receipt_snapshot.data, manifest, raw)
         for item in data["files"]:
             relative = item["path"]
-            parent_fd, name = tree.parent(relative, create=False)
-            snapshot = _snapshot_at(parent_fd, name)
+            snapshot = tree.snapshot(relative)
             if snapshot.data is None or hashlib.sha256(snapshot.data).hexdigest() != item["sha256"]:
                 raise ValueError("DIVERGED")
-            records[relative] = (parent_fd, name, snapshot)
+            records[relative] = snapshot
         for item in data["files"]:
             relative = item["path"]
-            parent_fd, name, snapshot = records[relative]
-            _unlink_at(parent_fd, name, snapshot)
+            tree.remove(relative, records[relative])
             deleted.append(relative)
-        _unlink_at(receipt_parent, receipt_name, receipt_snapshot)
+        tree.remove(receipt_rel, receipt_snapshot)
         deleted.append(receipt_rel)
         tree.verify()
     except BaseException:
         rollback_error: BaseException | None = None
         for relative in reversed(deleted):
-            parent_fd, name, snapshot = records[relative]
             try:
-                _restore_at(parent_fd, name, snapshot)
+                tree.restore(relative, records[relative])
             except BaseException as exc:
                 if rollback_error is None:
                     rollback_error = exc

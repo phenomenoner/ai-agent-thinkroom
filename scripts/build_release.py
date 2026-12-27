@@ -10,7 +10,9 @@ import hashlib
 import io
 import os
 import shutil
+import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import zipfile
@@ -18,7 +20,9 @@ from collections.abc import Sequence
 from pathlib import Path
 
 REQUIRED_UV_VERSION = "0.12.3"
-REQUIRED_UV_SHA256 = "729d27dbea534ee540a2d3ef43a62fa1a10af7fcbb6d57a70d5859509f624578"
+LINUX_UV_SHA256 = "729d27dbea534ee540a2d3ef43a62fa1a10af7fcbb6d57a70d5859509f624578"
+WINDOWS_UV_SHA256 = "68a22cbab1674647bcda32120b214e6480f875414e3333f49f87ae99b4b0e0fa"
+REQUIRED_UV_SHA256 = WINDOWS_UV_SHA256 if sys.platform == "win32" else LINUX_UV_SHA256
 RELEASE_SOURCE_DATE_EPOCH = "0"
 
 
@@ -39,14 +43,24 @@ def _sha256_file(path: Path) -> str:
 
 
 def _materialize_trusted_uv(source: Path, directory: Path) -> Path:
-    if not getattr(os, "O_NOFOLLOW", 0):
-        raise RuntimeError("uv build frontend identity cannot be secured")
-    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
-    destination = directory / "uv"
+    if sys.platform == "win32":
+        flags = os.O_RDONLY | os.O_BINARY | os.O_NOINHERIT
+        if source.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise RuntimeError("uv build frontend identity cannot be secured")
+    else:
+        if not getattr(os, "O_NOFOLLOW", 0):
+            raise RuntimeError("uv build frontend identity cannot be secured")
+        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(source, flags)
+    destination = directory / ("uv.exe" if os.name == "nt" else "uv")
     try:
         opened = os.fstat(fd)
         named = source.lstat()
-        if (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
+        if (
+            not stat.S_ISREG(named.st_mode)
+            or not opened.st_ino
+            or not os.path.samestat(opened, named)
+        ):
             raise RuntimeError("uv build frontend failed identity verification")
         with os.fdopen(os.dup(fd), "rb") as reader, destination.open("xb") as writer:
             for chunk in iter(lambda: reader.read(1024 * 1024), b""):
@@ -61,7 +75,8 @@ def _materialize_trusted_uv(source: Path, directory: Path) -> Path:
     if _sha256_file(destination) != REQUIRED_UV_SHA256:
         destination.unlink(missing_ok=True)
         raise RuntimeError("uv build frontend failed identity verification")
-    destination.chmod(0o500)
+    if os.name != "nt":
+        destination.chmod(0o500)
     if _sha256_file(destination) != REQUIRED_UV_SHA256:
         raise RuntimeError("uv build frontend failed identity verification")
     return destination
@@ -87,6 +102,8 @@ _LOCAL_MODULES = {
     "sqlite_files",
     "verification",
     "verify_agent",
+    "windows_skills",
+    "windows_storage",
 }
 
 
@@ -115,7 +132,7 @@ def _validate_wheel(path: Path) -> None:
             if len(metadata) != 1 or len(wheel) != 1 or len(records) != 1:
                 raise ValueError
             metadata_text = archive.read(metadata[0]).decode("utf-8")
-            if "Name: thinkroom\n" not in metadata_text or "Version: 0.4.1\n" not in metadata_text:
+            if "Name: thinkroom\n" not in metadata_text or "Version: 0.5.0\n" not in metadata_text:
                 raise ValueError
             rows = list(csv.reader(io.StringIO(archive.read(records[0]).decode("utf-8"))))
             record = {row[0]: row[1:] for row in rows if len(row) == 3}
@@ -145,7 +162,7 @@ def _validate_sdist(path: Path) -> None:
                 raise ValueError
             names = [member.name for member in members]
             roots = {Path(name).parts[0] for name in names if Path(name).parts}
-            if roots != {"thinkroom-0.4.1"}:
+            if roots != {"thinkroom-0.5.0"}:
                 raise ValueError
             if any(
                 name.startswith("/")
@@ -154,18 +171,18 @@ def _validate_sdist(path: Path) -> None:
                 for name, member in zip(names, members, strict=True)
             ):
                 raise ValueError
-            _validate_local_modules(list(names), "thinkroom-0.4.1/src/thinkroom/")
+            _validate_local_modules(list(names), "thinkroom-0.5.0/src/thinkroom/")
             required = {
-                "thinkroom-0.4.1/pyproject.toml",
-                "thinkroom-0.4.1/PKG-INFO",
+                "thinkroom-0.5.0/pyproject.toml",
+                "thinkroom-0.5.0/PKG-INFO",
             }
             if not required.issubset(names):
                 raise ValueError
-            pkg = archive.extractfile("thinkroom-0.4.1/PKG-INFO")
+            pkg = archive.extractfile("thinkroom-0.5.0/PKG-INFO")
             if pkg is None:
                 raise ValueError
             metadata = pkg.read().decode("utf-8")
-            if "Name: thinkroom\n" not in metadata or "Version: 0.4.1\n" not in metadata:
+            if "Name: thinkroom\n" not in metadata or "Version: 0.5.0\n" not in metadata:
                 raise ValueError
     except (OSError, UnicodeError, ValueError, tarfile.TarError) as exc:
         raise RuntimeError("invalid release artifact") from exc

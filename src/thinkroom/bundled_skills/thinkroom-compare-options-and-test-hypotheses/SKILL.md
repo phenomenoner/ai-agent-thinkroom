@@ -3,9 +3,9 @@ name: thinkroom-compare-options-and-test-hypotheses
 description: Use proactively to compare consequential options or test rival causes when evidence could change the decision. Look for rollout or rollback choices, architecture tradeoffs, recurring incidents and conflicting observations, including mid-task. Skip routine execution and questions one check settles.
 license: MIT
 metadata:
-  version: "0.4.1"
+  version: "0.5.0"
   author: "CK, Martin (Hermes Agent)"
-  platforms: "linux"
+  platforms: "linux, windows"
   tags: "thinkroom, decision-support, tradeoffs, diagnosis"
 ---
 

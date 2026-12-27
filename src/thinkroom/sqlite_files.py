@@ -37,6 +37,11 @@ def family_signatures(path: Path) -> Family:
 
 
 def _copy_family_member(source: Path, destination: Path) -> None:
+    if os.name == "nt":
+        from .windows_storage import copy_family_member
+
+        copy_family_member(source, destination)
+        return
     if not getattr(os, "O_NOFOLLOW", 0):
         raise RuntimeError("DATABASE_SCHEMA_MISMATCH")
     fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))

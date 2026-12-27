@@ -3,9 +3,9 @@ name: thinkroom-trigger
 description: Compatibility entry for explicit thinkroom-trigger requests. Use the comparison Skill for new decisions.
 license: MIT
 metadata:
-  version: "0.4.1"
+  version: "0.5.0"
   author: "CK, Martin (Hermes Agent)"
-  platforms: "linux"
+  platforms: "linux, windows"
   tags: "thinkroom, research, decision-support"
 ---
 

@@ -1,6 +1,6 @@
 # Thinkroom
 
-[繁體中文](README.zh-TW.md) · [Release files](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.4.1) · [Agent workflow](docs/agent-workflows.md) · [Decision evaluation](docs/evaluation.md)
+[繁體中文](README.zh-TW.md) · [Release files](https://github.com/phenomenoner/ai-agent-thinkroom/releases/tag/v0.5.0) · [Agent workflow](docs/agent-workflows.md) · [Decision evaluation](docs/evaluation.md)
 
 **A local decision process for AI agents.** Before choosing an action, specify what observation would change it. Compare competing predictions, account for contradictory evidence and revisit the decision when the facts change.
 
@@ -17,22 +17,22 @@ Each update is a separate possible continuation. The decision record links actio
 
 ## Run locally
 
-Thinkroom is a stdio MCP server and JSON CLI for one trusted Linux or WSL user. Your agent supplies the analysis. No model key, router, HTTP listener, background worker, child agent or project workspace is required. Your agent's own model and tools may still use a network and incur charges.
+Thinkroom is a stdio MCP server and JSON CLI for one trusted user on native Windows or Linux. Your agent supplies the analysis. No model key, router, HTTP listener, background worker, child agent or project workspace is required. Your agent's own model and tools may still use a network and incur charges.
 
-From the source tree, try an isolated two-round example with Python 3.12+ and uv.
+From the source tree, try an isolated two-round example with uv and Python 3.12+ on Linux or Python 3.13 on Windows x64.
 
 ```bash
 uv sync --locked --all-extras --dev
 uv run thinkroom verify agent
 ```
 
-For a release install, download **all six assets** from the same release into an empty directory. Check the hashes against the release and use a fresh virtual environment. The verifier records and checks installed distribution names and versions.
+For a release install, download **all six assets** from the same release into an empty directory. Check the hashes against the release and use a fresh virtual environment. The verifier records and checks installed distribution names and versions. The commands below use Linux. On Windows x64, follow the [PowerShell installation and native MCP configuration](docs/INSTALLATION.md#windows-powershell).
 
 ```bash
 sha256sum -c SHA256SUMS
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python --require-hashes -r requirements-production.txt
-uv pip install --python .venv/bin/python --no-deps thinkroom-0.4.1-py3-none-any.whl
+uv pip install --python .venv/bin/python --no-deps thinkroom-0.5.0-py3-none-any.whl
 .venv/bin/python verify_locked_runtime.py uv.lock --write-manifest installed.json
 .venv/bin/python verify_locked_runtime.py uv.lock --manifest installed.json
 . .venv/bin/activate
@@ -41,7 +41,7 @@ thinkroom verify process
 thinkroom verify agent
 ```
 
-Register a single MCP server. Use the absolute path to the installed executable and a private directory on a native Linux filesystem. Running `thinkroom mcp` without arguments uses `~/.thinkroom-local`.
+Register a single MCP server. Use the absolute path to the installed executable and a private directory on a native Linux filesystem or a fixed local NTFS drive. The example below uses Linux. Running `thinkroom mcp` without arguments uses `~/.thinkroom-local`.
 
 ```toml
 [mcp_servers.thinkroom]
@@ -49,7 +49,7 @@ command = "/absolute/path/to/.venv/bin/thinkroom"
 args = ["mcp", "--local", "/absolute/private/decisions"]
 ```
 
-Restart the MCP connection. Ask for `thinkroom_capabilities` and check `version=0.4.1`, `mode=local`, `ready=true`, `decision_frame=true` and `provider_requests=false`. The [installation guide](docs/INSTALLATION.md) covers WSL, Skills, upgrades and rollback.
+Restart the MCP connection. Ask for `thinkroom_capabilities` and check `version=0.5.0`, `mode=local`, `ready=true`, `decision_frame=true` and `provider_requests=false`. The [installation guide](docs/INSTALLATION.md) covers Windows, Linux, Skills, upgrades and rollback.
 
 ## When the agent should take the initiative
 

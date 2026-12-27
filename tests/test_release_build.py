@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -48,8 +49,8 @@ def test_release_builder_pins_frontend_backend_and_epoch(tmp_path, monkeypatch):
         calls.append((command, cwd, env))
         output.mkdir(parents=True, exist_ok=True)
         (output / ".gitignore").write_text("*\n")
-        (output / "thinkroom-0.4.1-py3-none-any.whl").write_bytes(b"wheel")
-        (output / "thinkroom-0.4.1.tar.gz").write_bytes(b"sdist")
+        (output / "thinkroom-0.5.0-py3-none-any.whl").write_bytes(b"wheel")
+        (output / "thinkroom-0.5.0.tar.gz").write_bytes(b"sdist")
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(module.subprocess, "run", fake_run)
@@ -57,7 +58,7 @@ def test_release_builder_pins_frontend_backend_and_epoch(tmp_path, monkeypatch):
     module.build_release(output, project_root=ROOT)
 
     command, cwd, observed_env = calls[0]
-    assert Path(command[0]).name == "uv"
+    assert Path(command[0]).name == ("uv.exe" if os.name == "nt" else "uv")
     assert "thinkroom-trusted-uv-" in str(Path(command[0]).parent)
     assert command[1:] == [
         "--no-config",
@@ -86,8 +87,8 @@ def test_release_builder_pins_frontend_backend_and_epoch(tmp_path, monkeypatch):
     assert "hatchling==1.32.0" in constraints
     assert constraints.count("--hash=sha256:") == 12
     assert sorted(path.name for path in output.iterdir()) == [
-        "thinkroom-0.4.1-py3-none-any.whl",
-        "thinkroom-0.4.1.tar.gz",
+        "thinkroom-0.5.0-py3-none-any.whl",
+        "thinkroom-0.5.0.tar.gz",
     ]
 
 
@@ -150,8 +151,8 @@ def test_release_builder_rejects_unexpected_generated_output(tmp_path, monkeypat
 
     def fake_run(command, *, cwd, env, check):
         output.mkdir(parents=True, exist_ok=True)
-        (output / "thinkroom-0.4.1-py3-none-any.whl").write_bytes(b"wheel")
-        (output / "thinkroom-0.4.1.tar.gz").write_bytes(b"sdist")
+        (output / "thinkroom-0.5.0-py3-none-any.whl").write_bytes(b"wheel")
+        (output / "thinkroom-0.5.0.tar.gz").write_bytes(b"sdist")
         (output / "unexpected.txt").write_text("unexpected")
         return subprocess.CompletedProcess(command, 0)
 
@@ -164,7 +165,7 @@ def test_release_builder_subprocess_ignores_uv_project_redirectors(tmp_path):
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     receipt = tmp_path / "uv-receipt.json"
-    fake_uv = fake_bin / "uv"
+    fake_uv = fake_bin / ("uv.exe" if os.name == "nt" else "uv")
     fake_uv.write_text(
         """#!/usr/bin/env python3
 import json
@@ -187,8 +188,8 @@ Path(os.environ["THINKROOM_TEST_RECEIPT"]).write_text(json.dumps({
 output = Path(sys.argv[sys.argv.index("--out-dir") + 1])
 output.mkdir(parents=True, exist_ok=True)
 (output / ".gitignore").write_text("*\\n")
-(output / "thinkroom-0.4.1-py3-none-any.whl").write_bytes(b"wheel")
-(output / "thinkroom-0.4.1.tar.gz").write_bytes(b"sdist")
+(output / "thinkroom-0.5.0-py3-none-any.whl").write_bytes(b"wheel")
+(output / "thinkroom-0.5.0.tar.gz").write_bytes(b"sdist")
 """
     )
     fake_uv.chmod(0o755)
@@ -198,7 +199,7 @@ output.mkdir(parents=True, exist_ok=True)
     output = tmp_path / "dist"
     env = {
         **os.environ,
-        "PATH": f"{fake_bin}:{os.environ['PATH']}",
+        "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
         "THINKROOM_TEST_RECEIPT": str(receipt),
         "UV_WORKING_DIR": str(foreign),
         "UV_PROJECT": str(foreign),
@@ -207,7 +208,7 @@ output.mkdir(parents=True, exist_ok=True)
     }
 
     result = subprocess.run(
-        ["python3", str(SCRIPT), "--out-dir", str(output)],
+        [sys.executable, str(SCRIPT), "--out-dir", str(output)],
         cwd=ROOT,
         env=env,
         capture_output=True,
@@ -269,7 +270,7 @@ def test_public_package_declares_mit_license_repository_and_localization():
         assert "--require-hashes" in text
         assert "--no-deps" in text
         assert "verify_locked_runtime.py" in text
-        assert "thinkroom-0.4.1-py3-none-any.whl" in text
+        assert "thinkroom-0.5.0-py3-none-any.whl" in text
         assert "thinkroom-0.2.4-py3-none-any.whl" not in text
     for text in (readme, readme_zh_tw):
         for expected in ("thinkroom mcp", "thinkroom evaluate", "thinkroom verify agent", "v0.3.0"):
@@ -395,7 +396,7 @@ def test_container_healthcheck_is_not_optimization_removable():
     assert not any(isinstance(node, ast.Assert) for node in ast.walk(tree))
 
     result = subprocess.run(
-        ["python3", "-O", str(script)],
+        [sys.executable, "-O", str(script)],
         env={**os.environ, "THINKROOM_HEALTHCHECK_URL": "http://127.0.0.1:9/health/ready"},
         capture_output=True,
         text=True,
@@ -444,13 +445,13 @@ def test_healthcheck_cannot_be_redirected_to_an_arbitrary_200_endpoint(monkeypat
 def test_release_builder_rejects_forged_path_uv(tmp_path):
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
-    fake_uv = fake_bin / "uv"
+    fake_uv = fake_bin / ("uv.exe" if os.name == "nt" else "uv")
     fake_uv.write_text("#!/bin/sh\nprintf 'uv 0.12.3 (forged)\\n'\n")
     fake_uv.chmod(0o755)
     result = subprocess.run(
-        ["python3", str(SCRIPT), "--out-dir", str(tmp_path / "dist")],
+        [sys.executable, str(SCRIPT), "--out-dir", str(tmp_path / "dist")],
         cwd=ROOT,
-        env={**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}"},
+        env={**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}"},
         capture_output=True,
         text=True,
         check=False,
@@ -463,8 +464,8 @@ def test_release_builder_rejects_malformed_archives(tmp_path):
     module = _load_builder()
     output = tmp_path / "dist"
     output.mkdir()
-    (output / "thinkroom-0.4.1-py3-none-any.whl").write_bytes(b"not a wheel")
-    (output / "thinkroom-0.4.1.tar.gz").write_bytes(b"not an sdist")
+    (output / "thinkroom-0.5.0-py3-none-any.whl").write_bytes(b"not a wheel")
+    (output / "thinkroom-0.5.0.tar.gz").write_bytes(b"not an sdist")
     with pytest.raises(RuntimeError, match="invalid release artifact"):
         module._close_release_output(output)
 
@@ -497,8 +498,8 @@ def test_release_builder_executes_private_copy_after_selected_path_replacement(
         assert Path(command[0]) != selected
         assert module._sha256_file(Path(command[0])) == module.REQUIRED_UV_SHA256
         output.mkdir(exist_ok=True)
-        (output / "thinkroom-0.4.1-py3-none-any.whl").write_bytes(b"wheel")
-        (output / "thinkroom-0.4.1.tar.gz").write_bytes(b"sdist")
+        (output / "thinkroom-0.5.0-py3-none-any.whl").write_bytes(b"wheel")
+        (output / "thinkroom-0.5.0.tar.gz").write_bytes(b"sdist")
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(module.subprocess, "check_output", fake_version)

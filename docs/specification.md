@@ -1,8 +1,8 @@
-# Thinkroom 0.4 local decision protocol
+# Thinkroom 0.5 local decision protocol
 
 ## Product boundary and change of scope
 
-The product serves a calling agent on Linux or WSL. It makes the steps between a question and a revisable decision explicit. Its only production entry points are local stdio MCP, JSON CLI, offline scoring, Skill management and verification. This version deliberately supersedes the hosted-service P0 in the [v0.3 specification](specification-service-v03.md). It preserves the [original research loop](../thinkroom_ai_think_tank_product_concept.md). The source for that concept in Git has SHA-256 `68ed62fe0af4c62f48bf15c684ee5528f84d96629b6cb78be85191651055852f`.
+The product serves a calling agent on native Linux or Windows x64. It makes the steps between a question and a revisable decision explicit. Its only production entry points are local stdio MCP, JSON CLI, offline scoring, Skill management and verification. This version deliberately supersedes the hosted-service P0 in the [v0.3 specification](specification-service-v03.md). It preserves the [original research loop](../thinkroom_ai_think_tank_product_concept.md). The source for that concept in Git has SHA-256 `68ed62fe0af4c62f48bf15c684ee5528f84d96629b6cb78be85191651055852f`.
 
 | Previous commitment | Current release contract |
 | --- | --- |
@@ -31,6 +31,6 @@ A local installation neither needs nor acquires execution authority. The host su
 
 ## Acceptance
 
-Run the clean checkout commands in [the repository instructions](../AGENTS.md), including format, lint, type checking, the complete suite, building and testing the install. Validate the runtime module inventory in both archives. Install the production requirements by hash and the wheel with `--no-deps`. Ship `requirements-production.txt`, `uv.lock` and the flat verifier `verify_locked_runtime.py`. Check actual installed distribution membership and the recorded manifest. Preserve the native Linux/WSL release boundary. Legacy HTTP tests are regressions only. The native stdio process is the v0.4 release authority. Docker is an operator-owned reference integration outside this distribution's runtime claim.
+Run the clean checkout commands in [the repository instructions](../AGENTS.md), including format, lint, type checking, the complete suite, building and testing the install. Run the full source suite on Linux, including legacy service tests. On Windows, exercise the released local paths on NTFS, including ACL changes, simultaneous creation, recovery, Skill upgrades and interrupted writes. Validate the runtime module inventory in both archives. Install the production requirements by hash and the wheel with `--no-deps`. Ship `requirements-production.txt`, `uv.lock` and the flat verifier `verify_locked_runtime.py`. Check actual installed distribution membership and the recorded manifest. Preserve the native Linux/WSL release boundary. Legacy HTTP tests are regressions only. The native stdio process is the v0.4 release authority. Docker is an operator-owned reference integration outside this distribution's runtime claim.
 
 A successful release warrants the documented process and artifact behavior. [Paired evaluation](evaluation.md) is a separate empirical question. A scripted workflow, a passing suite, an agent following the protocol or an illustrative score never establishes an improvement in decision quality.

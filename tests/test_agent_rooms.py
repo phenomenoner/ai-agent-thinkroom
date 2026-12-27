@@ -332,11 +332,10 @@ def test_revisit_preserves_the_actual_assignment_and_source_pages(tmp_path):
     assert "".join(item["text"] for item in source["items"]) == "  頭\n" + "字" * 4500 + "  "
 
 
-def test_private_directory_custody_and_parallel_different_branch_writes(tmp_path):
+def test_private_directory_custody_and_parallel_different_branch_writes(tmp_path, non_private):
     shared = tmp_path / "shared"
     shared.mkdir(mode=0o755)
-    shared.chmod(0o755)
-    with pytest.raises(ValueError):
+    with non_private(shared), pytest.raises(ValueError):
         LocalResearch(shared)
     assert not list(shared.iterdir())
     client, job = study(tmp_path)
@@ -348,8 +347,15 @@ def test_private_directory_custody_and_parallel_different_branch_writes(tmp_path
         )
     assert client.brief(job)["succeeded"] == ["b1", "b2"]
     link = tmp_path / "alias"
-    link.symlink_to(tmp_path, target_is_directory=True)
-    with pytest.raises(ValueError, match="symlink"):
+    import sys
+
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(tmp_path), str(link))
+    else:
+        link.symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlink|reparse"):
         LocalResearch(link)
 
 
@@ -456,7 +462,7 @@ async def test_two_local_callers_share_one_creation_and_replay_on_restart(tmp_pa
                     )
                 )
             for caller in callers:
-                assert await caller.stdout.readline() == b"ready\n"
+                assert (await caller.stdout.readline()).rstrip(b"\r\n") == b"ready"
             results = await asyncio.gather(*(p.communicate(b"\n") for p in callers))
             ids = [out.decode().strip() for out, _ in results]
             assert all(p.returncode == 0 for p in callers)

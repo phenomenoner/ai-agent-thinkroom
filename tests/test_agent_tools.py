@@ -46,6 +46,10 @@ async def call(session, name, **args):
     return result.structuredContent
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Source-only POSIX service. The released local stdio path runs on both platforms.",
+)
 async def test_service_stdio_handles_scripted_queue_without_full_context_reads(tmp_path):
     from thinkroom.legacy_verification import _available_loopback_port, _stop_process, _wait_ready
 
@@ -268,7 +272,7 @@ def test_bundled_agent_instructions_describe_the_installed_tools(tmp_path):
     ):
         assert f'version: "{__version__}"' in (target / name / "SKILL.md").read_text()
     manifest = Path(__file__).parents[1] / "src/thinkroom/bundled_skills/manifest.json"
-    assert json.loads(manifest.read_text())["product_version"] == __version__ == "0.4.1"
+    assert json.loads(manifest.read_text())["product_version"] == __version__ == "0.5.0"
 
 
 async def test_installed_skill_example_starts_one_resumable_comparison_after_discovery(tmp_path):
@@ -374,7 +378,7 @@ def test_agent_creation_preserves_exact_idempotency_keys_and_cli_source_stdin(
     assert captured["sources"] == [SOURCE]
 
 
-def test_local_storage_refuses_foreign_metadata_or_loosened_permissions(tmp_path):
+def test_local_storage_refuses_foreign_metadata_or_loosened_permissions(tmp_path, non_private):
     import sqlite3
 
     from thinkroom.local import LocalResearch
@@ -389,8 +393,7 @@ def test_local_storage_refuses_foreign_metadata_or_loosened_permissions(tmp_path
     assert filename.read_bytes() == original
     private = tmp_path / "library"
     store = LocalResearch(private)
-    private.chmod(0o755)
-    with pytest.raises(ValueError, match="private"):
+    with non_private(private), pytest.raises(ValueError, match="private"):
         store.research(QUESTION)
 
 
@@ -420,18 +423,15 @@ def test_notebook_does_not_adopt_an_existing_database(tmp_path, ddl):
     assert db_path.read_bytes() == before
 
 
-def test_capabilities_rechecks_live_directory_and_database(tmp_path):
+def test_capabilities_rechecks_live_directory_and_database(tmp_path, non_private):
     from thinkroom.agent_tools import catalog
     from thinkroom.local import LocalResearch
 
     client = LocalResearch(tmp_path)
     check = catalog(client)["thinkroom_capabilities"]
     assert check.invoke({}, local=True)["ready"] is True
-    tmp_path.chmod(0o755)
-    try:
+    with non_private(tmp_path):
         assert check.invoke({}, local=True)["ready"] is False
-    finally:
-        tmp_path.chmod(0o700)
     assert check.invoke({}, local=True)["ready"] is True
     client.path.rename(tmp_path / "original.sqlite3")
     assert check.invoke({}, local=True)["ready"] is False
@@ -472,17 +472,20 @@ def test_local_tool_discovery_is_storage_free_and_accepts_cli_spelling(tmp_path)
 
 
 @pytest.mark.parametrize("command", ["local", "mcp"])
-def test_startup_explains_unavailable_notebook_without_printing_private_input(tmp_path, command):
+def test_startup_explains_unavailable_notebook_without_printing_private_input(
+    tmp_path, command, non_private
+):
     shared = tmp_path / "PRIVATE_FOLDER"
     shared.mkdir()
-    shared.chmod(0o755)
     args = (
         ["mcp", "--local", str(shared)]
         if command == "mcp"
         else ["local", "--directory", str(shared), "research"]
     )
-    res = CliRunner().invoke(app, args, input=json.dumps({"question": "PRIVATE_QUESTION"}))
+    with non_private(shared):
+        res = CliRunner().invoke(app, args, input=json.dumps({"question": "PRIVATE_QUESTION"}))
     assert res.exit_code == 1
-    assert "LOCAL_STORAGE_UNAVAILABLE" in res.output and "0700" in res.output
+    assert "LOCAL_STORAGE_UNAVAILABLE" in res.output
+    assert ("NTFS" if os.name == "nt" else "0700") in res.output
     assert "PRIVATE_" not in res.output and "Traceback" not in res.output
     assert not list(shared.iterdir())

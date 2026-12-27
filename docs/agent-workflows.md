@@ -1,6 +1,6 @@
 # A local decision from question to reassessment
 
-Use a private Linux or WSL directory. Run `thinkroom mcp --local /absolute/private/directory` over stdio. The bare command defaults to `~/.thinkroom-local`. The CLI exposes the same ten operations. Use `thinkroom local` for discovery, `thinkroom local research --schema` to see a schema and `thinkroom local --directory "$HOME/.thinkroom-local" research < request.json` to submit JSON. Discovery requires no notebook.
+Use a private directory on native Linux or a local fixed NTFS drive on Windows. See the [platform setup](INSTALLATION.md) for executable paths. Run `thinkroom mcp --local /absolute/private/directory` over stdio. The bare command defaults to `~/.thinkroom-local`. The CLI exposes the same ten operations. Use `thinkroom local` for discovery, `thinkroom local research --schema` to see a schema and `thinkroom local --directory "$HOME/.thinkroom-local" research < request.json` to submit JSON. Discovery requires no notebook.
 
 ### Start with a choice
 

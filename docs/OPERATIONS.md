@@ -8,7 +8,7 @@ Run `thinkroom local` to list commands without touching storage. Run `thinkroom 
 
 ## Storage and recovery
 
-The trusted owner controls the notebook directory, `agent-rooms.sqlite3` and its journals. Keep the directory private and separate from the runtime. Every mutation runs under a directory lock with transactional persistence. Reads can require temporary space for a recovery copy. Use a native Linux filesystem with reliable locks. Never copy one file from a running SQLite family or manually remove journals.
+The trusted owner controls the notebook directory, `agent-rooms.sqlite3` and its journals. Keep the directory private and separate from the runtime. Every mutation runs under a directory lock with transactional persistence. Reads can require temporary space for a recovery copy. Use a native Linux filesystem with reliable locks or a fixed local NTFS drive. On Windows the directory identity selects a named mutex shared by local clients. The notebook directory and its ancestors stay open without delete sharing for the operation. Never copy one file from a running SQLite family or manually remove journals.
 
 For an unknown write outcome, resume by ID or recover the same creation request using the original idempotency key and unchanged payload. Repeated branch, critique and decision writes must reproduce the entire committed payload. A conflict is a cue to inspect the existing state. Never replace it silently.
 
@@ -16,7 +16,7 @@ If the folder is busy, check for an active client. For a custody or format error
 
 ## Build and verify
 
-Use the release builder from a clean checkout with the pinned Linux uv 0.12.3 binary and Python 3.12+. Follow the [repository gates](../AGENTS.md). Supply an empty directory outside the tree.
+Use the release builder from a clean checkout with the pinned uv 0.12.3 binary for Linux x86-64 or Windows x64. Use Python 3.12+ on Linux and 3.13 on Windows. Follow the [repository gates](../AGENTS.md). Supply an empty directory outside the tree.
 
 ```bash
 python3 scripts/build_release.py --out-dir /absolute/external/empty/dist

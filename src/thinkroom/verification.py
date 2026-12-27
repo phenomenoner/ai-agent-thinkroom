@@ -47,6 +47,7 @@ async def _process(home: Path) -> dict[str, Any]:
         cwd=home,
         env={
             "HOME": str(home),
+            "USERPROFILE": str(home),
             "THINKROOM_BACKEND": "invalid",
             "THINKROOM_ENDPOINT": "http://127.0.0.1:1",
         },
